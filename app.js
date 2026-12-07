@@ -46,7 +46,8 @@ async function getJSON(url, label) {
     if (done) break;
     parts.push(value); got += value.length;
     $('#ltext').textContent = `${label}: ${(got / 1048576).toFixed(1)} MB`;
-    $('#lbar').style.width = Math.min(95, got / 17000) + '%';
+    const pc = Math.round(Math.min(95, got / 17000));
+    $('#lbar').style.width = pc + '%'; $('#lprog').setAttribute('aria-valuenow', pc);
   }
   const b = new Uint8Array(got);
   let o = 0;
@@ -116,15 +117,22 @@ function saveForm() {
 }
 function findSaved(v) { return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
 
+const plain = h => String(h).replace(/<[^>]+>/g, '');
+function status(msg) { const el = $('#status'); el.textContent = ''; setTimeout(() => { el.textContent = plain(msg); }, 60); }
+// ja lietotājs ierakstīja tekstu, bet neizvēlējās no saraksta, paziņo, kāda vieta izmantota
+function autoNotes(ids, chosen) {
+  return ids.map((id, i) => { const typed = $('#' + id).value.trim(); return !sel[id] && chosen[i] && typed && norm(typed) !== norm(chosen[i].n) ? t('autoPicked', esc(typed), esc(chosen[i].n)) : null; }).filter(Boolean);
+}
 function runPlan(more) {
   const A = resolve('from'), B = resolve('to'), q = query(), out = $('#out');
-  if (!A || !B) { out.innerHTML = `<p class="msg">${t('pickBoth')}</p>`; return; }
+  const notes = more ? (lastPlan?.notes || []) : autoNotes(['from', 'to'], [A, B]);
+  if (!A || !B) { out.innerHTML = `<p class="msg">${t('pickBoth')}</p>`; status(t('pickBoth')); return; }
   setPlace('from', A); setPlace('to', B); saveForm();
-  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; return; }
+  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
   if (more && lastPlan) q.t0 = lastPlan.js[lastPlan.js.length - 1].dep + 1;
   const js = E.plan({ ...q, origins: A.s, targets: B.s }, 5);
   if (more && lastPlan) lastPlan.js.push(...js.filter(j => !lastPlan.js.some(o => o.dep === j.dep && o.arr === j.arr)));
-  else { lastPlan = { A, B, q, js }; selJ = 0; }
+  else { lastPlan = { A, B, q, js, notes }; selJ = 0; }
   renderPlan();
 }
 
@@ -146,28 +154,37 @@ function legHTML(L, prev) {
 }
 function renderPlan() {
   const { A, B, q, js } = lastPlan, out = $('#out');
+  const noteHTML = (lastPlan.notes || []).map(n => `<p class="msg">${n}</p>`).join('');
   if (!js.length) {
     const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips);
-    out.innerHTML = `<p class="msg">${t('noConn', esc(A.n), esc(B.n), hm(q.t0), dLabel(q.day))}</p>
-      ${sd.length ? `<div class="panel"><h3>${t('whenRuns', esc(B.n))}</h3><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${x.trips}</button>`).join('')}</div></div>`
+    status(t('noConn', A.n, B.n, hm(q.t0), dLabel(q.day)));
+    out.innerHTML = noteHTML + `<p class="msg">${t('noConn', esc(A.n), esc(B.n), hm(q.t0), dLabel(q.day))}</p>
+      ${sd.length ? `<div class="panel"><h2 class="h3">${t('whenRuns', esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${x.trips}</button>`).join('')}</div></div>`
       : `<p class="msg">${t('noneIn14')}</p>`}`;
     out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = '00:00'; runPlan(); });
     drawMap(); return;
   }
-  out.innerHTML = `<p class="msg">${t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n))}</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
+  status(t('variants', dLabel(q.day), js.length, A.n, B.n));
+  out.innerHTML = noteHTML + `<h2 class="sr">${t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n))}</h2><p class="msg" aria-hidden="true">${t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n))}</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
     const pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
     const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
-    return `<article class="jc" tabindex="0" data-i="${i}" aria-current="${i === selJ}">
-      <div class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}</span><span class="fare">${priceText(pr)}${cheap ? ` <span class="cheap">${t('cheapest')}</span>` : ''}</span></div>
-      <div class="chips">${chips}</div>
-      <ol class="legs">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
+    return `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}</span><span class="fare">${priceText(pr)}${cheap ? ` <span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+      <span class="chips">${chips}</span></button>
+      <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div></div></li></ol>
+      <button type="button" class="btn ghost sm tomap">${t('showMap')}</button>
     </article>`;
   }).join(''); })() + `</div><p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t('more')}</button></p>`;
   out.querySelectorAll('.jc').forEach(c => {
-    const f = () => { selJ = +c.dataset.i; out.querySelectorAll('.jc').forEach(x => x.setAttribute('aria-current', String(x === c))); fitJourney(); };
-    c.addEventListener('click', e => { if (!e.target.closest('details')) f(); });
-    c.addEventListener('keydown', e => { if (e.key === 'Enter') f(); });
+    const b = c.querySelector('.jbtn');
+    b.addEventListener('click', () => {
+      const i = +c.dataset.i;
+      selJ = selJ === i ? -1 : i;
+      out.querySelectorAll('.jc').forEach(x => { const on = +x.dataset.i === selJ; x.setAttribute('aria-current', String(on)); x.querySelector('.jbtn').setAttribute('aria-expanded', String(on)); });
+      fitJourney();
+    });
+    c.querySelector('.tomap').addEventListener('click', toMap);
   });
   $('#more').onclick = () => runPlan(true);
   fitJourney();
@@ -177,9 +194,10 @@ function renderPlan() {
 const BUCKETS = [60, 120, 180, 300, 480, 840];
 function runReach() {
   const A = resolve('from'), q = query(), out = $('#out');
-  if (!A) { out.innerHTML = `<p class="msg">${t('pickStart')}</p>`; return; }
+  if (!A) { out.innerHTML = `<p class="msg">${t('pickStart')}</p>`; status(t('pickStart')); return; }
   setPlace('from', A); saveForm();
-  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('dateOut')}</p>`; return; }
+  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('dateOut')}</p>`; status(t('dateOut')); return; }
+  const notes = autoNotes(['from'], [A]);
   const H = +$('#hrs').value;
   const R = E.reach({ ...q, origins: A.s, maxT: q.t0 + H * 60 });
   const bestP = new Map();
@@ -193,12 +211,14 @@ function runReach() {
   const cnt = bk.map((b, i) => rows.filter(r => r.t <= b && (i === 0 || r.t > bk[i - 1])).length);
   reachRes = { A, q, H, S: R.S, journeyTo: R.journeyTo };
   const far = rows.sort((a, b) => b.km - a.km).slice(0, 12);
-  out.innerHTML = `<div class="panel" style="margin-top:16px"><p class="big">${t('nPlaces', num(rows.length))}</p>
+  status(t('nPlaces', num(rows.length)) + ' ' + t('reachable', H, A.n, dLabel(q.day), hm(q.t0)));
+  out.innerHTML = notes.map(n => `<p class="msg">${n}</p>`).join('') + `<div class="panel" style="margin-top:16px"><h2 class="sr">${t('nPlaces', num(rows.length))}</h2><p class="big" aria-hidden="true">${t('nPlaces', num(rows.length))}</p>
     <p class="meta">${t('reachable', H, esc(A.n), dLabel(q.day), hm(q.t0))}</p>
-    <table><thead><tr><th>${t('travelTime')}</th><th class="n">${t('newPlaces')}</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : t('upTo')}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table></div>
-    <h3 style="margin-top:20px">${t('farthest')}</h3>
-    <table class="stack"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<br><small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>${t('travelTime')}</th><th class="n">${t('newPlaces')}</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : t('upTo')}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table><button type="button" class="btn ghost sm tomap" id="rtomap">${t('showMap')}</button></div>
+    <h2 class="h3" style="margin-top:20px">${t('farthest')}</h2>
+    <table class="stack"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<br><small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
     <p class="msg">${t('clickMap')}</p>`;
+  $('#rtomap').onclick = toMap;
   out.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPlace('to', places[+b.dataset.p]); location.hash = '#planotajs'; runPlan(); });
   drawMap(); fitStops(A.s.concat(far.map(r => r.s)));
 }
@@ -312,6 +332,7 @@ function drawMap() {
     for (const s of reachRes.A.s) { const x = px(SX[s]), y = py(SY[s]); ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fillStyle = col.acc; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = col.bg; ctx.stroke(); }
   }
 }
+function toMap() { $('#mapwrap').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
 function nearest(mx, my, maxd = 12) {
   let b = -1, bd = maxd * maxd;
   for (let i = 0; i < E.nS; i++) { const dx = px(SX[i]) - mx, dy = py(SY[i]) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = i; } }
@@ -335,11 +356,13 @@ function setupMap() {
     view.sc = ns; drawMap();
   };
   cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.pow(1.0018, -e.deltaY), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; pop.hidden = true; });
+  cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; pop.hidden = true; });
   cv.addEventListener('pointermove', e => {
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     if (ptrs.has(e.pointerId)) {
       const p = ptrs.get(e.pointerId);
+      // skārienekrānā viens pirksts ritina lapu; karti pārvieto un tuvina ar diviem pirkstiem (touch notikumi zemāk)
+      if (e.pointerType === 'touch') { moved += Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]); ptrs.set(e.pointerId, [e.clientX, e.clientY]); return; }
       if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
         ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -378,7 +401,24 @@ function setupMap() {
       if (curView === 'reach') runReach(); else if (sel.from && sel.to) runPlan();
     });
   };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); moved = 99; });
+  let tPrev = null, hintTimer = 0;
+  const tinfo = ts => { const a = ts[0], b = ts[1], r = cv.getBoundingClientRect(); return { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; };
+  const hint = $('#maphint');
+  cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { e.preventDefault(); tPrev = tinfo(e.touches); pinch = 1; moved = 99; hint.hidden = true; } }, { passive: false });
+  cv.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && tPrev) {
+      e.preventDefault();
+      const c = tinfo(e.touches);
+      view.cx -= (c.x - tPrev.x) / view.sc; view.cy -= (c.y - tPrev.y) / view.sc;
+      if (tPrev.d > 0) zoomAt(c.d / tPrev.d, c.x, c.y); else drawMap();
+      tPrev = c;
+    } else if (e.touches.length === 1) {
+      hint.hidden = false; clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 1400);
+    }
+  }, { passive: false });
+  cv.addEventListener('touchend', e => { if (e.touches.length < 2) tPrev = null; });
+  $('#ztolist').onclick = () => $('#out').scrollIntoView({ block: 'start' });
   cv.addEventListener('pointerleave', () => { tip.hidden = true; });
   $('#zin').onclick = () => zoomAt(1.6, W / 2, H / 2);
   $('#zout').onclick = () => zoomAt(1 / 1.6, W / 2, H / 2);
@@ -419,7 +459,7 @@ function lineChart(box, { series, n, xTick, xTip, marks = [] }) {
       g += `<path d="${s.vals.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join('')}" fill="none" stroke="var(${s.c})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
       if (!small && series.length > 1 && s.labelAt != null) { const li = s.labelAt ?? n - 1; g += `<text x="${X(li) + 8}" y="${Y(s.vals[li]) + 4 + (s.dy || 0)}" font-size="13" fill="var(--ink)">${esc(s.name)}</text>`; }
     }
-    g += `<g id="hov"></g><rect x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>`;
+    g += `<g class="hov"></g><rect x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>`;
     svg.innerHTML = g;
   };
   const ro = new ResizeObserver(draw); ro.observe(svg);
@@ -427,12 +467,12 @@ function lineChart(box, { series, n, xTick, xTip, marks = [] }) {
     if (!geo) return;
     const r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
     const i = Math.max(0, Math.min(n - 1, Math.round((mx - geo.L) / geo.iw * (n - 1))));
-    svg.querySelector('#hov').innerHTML = `<line x1="${geo.X(i)}" x2="${geo.X(i)}" y1="${geo.T}" y2="${geo.T + geo.ih}" stroke="var(--mut)"/>` + series.map(s => `<circle cx="${geo.X(i)}" cy="${geo.Y(s.vals[i])}" r="4.5" fill="var(${s.c})" stroke="var(--card)" stroke-width="2"/>`).join('');
+    svg.querySelector('.hov').innerHTML = `<line x1="${geo.X(i)}" x2="${geo.X(i)}" y1="${geo.T}" y2="${geo.T + geo.ih}" stroke="var(--mut)"/>` + series.map(s => `<circle cx="${geo.X(i)}" cy="${geo.Y(s.vals[i])}" r="4.5" fill="var(${s.c})" stroke="var(--card)" stroke-width="2"/>`).join('');
     tipEl.innerHTML = `<b>${esc(xTip(i))}</b>` + series.map(s => `<br><i style="display:inline-block;width:10px;height:3px;background:var(${s.c});vertical-align:middle;margin-right:6px"></i>${esc(s.name)}: ${num(s.vals[i])}`).join('');
     tipEl.style.display = 'block';
     tipEl.style.left = Math.min(geo.X(i) + 12, r.width - tipEl.offsetWidth - 4) + 'px'; tipEl.style.top = '8px';
   });
-  svg.addEventListener('pointerleave', () => { tipEl.style.display = 'none'; const h = svg.querySelector('#hov'); if (h) h.innerHTML = ''; });
+  svg.addEventListener('pointerleave', () => { tipEl.style.display = 'none'; const h = svg.querySelector('.hov'); if (h) h.innerHTML = ''; });
 }
 function scatter(box, pts, slope) {
   const svg = box.querySelector('svg'), tipEl = box.querySelector('.ctip');
@@ -500,7 +540,7 @@ function renderStats() {
   const fares = s.fares.filter(f => f.km >= 5 && f.eur > 0), med = fares.reduce((a, f) => a + f.km * f.eur, 0) / fares.reduce((a, f) => a + f.km * f.km, 0);
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
   const top = s.agencies[0];
-  const DT = t('dayTypes');
+  const DT = t('dayTypes'), H = ['Darbadiena', 'Sestdiena', 'Svētdiena'];
   v.innerHTML = `
   <section><h2>${t('sTitle')}</h2>
     <p class="lead">${t('sLead', wkL, num(wt.trips), dec(wt.km / 1e6, 2), dec(s.median_km, 1), s.median_min)}</p></section>
@@ -515,9 +555,11 @@ function renderStats() {
   <div class="cgrid">
     <div class="card"><h3>${t('hTitle', sunPct)}</h3><p class="c">${t('hDesc', peak)}</p>
       <div class="lgd"><span><i style="background:var(--s1)"></i>${DT.Darbadiena}</span><span><i style="background:var(--s2)"></i>${DT.Sestdiena}</span><span><i style="background:var(--s3)"></i>${DT.Svētdiena}</span></div>
-      <div class="fig" id="fh"><svg></svg><div class="ctip"></div></div></div>
+      <div class="fig" id="fh"><svg></svg><div class="ctip"></div></div>
+      <details class="more"><summary>${t('tableLbl')}</summary><div class="scroll"><table><thead><tr><th>${t('thHour')}</th>${H.map(k => `<th class="n">${DT[k]}</th>`).join('')}</tr></thead><tbody>${hrs.Darbadiena.map((_, h) => `<tr><td>${h}:00</td>${H.map(k => `<td class="n">${num(hrs[k][h])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></div>
     <div class="card"><h3>${t('dTitle')}</h3><p class="c">${t('dDesc', dLabel(d0), dLabel(s.days - 1), dLabel(minI + d0), num(pd[minI]))}</p>
-      <div class="fig" id="fd"><svg></svg><div class="ctip"></div></div></div>
+      <div class="fig" id="fd"><svg></svg><div class="ctip"></div></div>
+      <details class="more"><summary>${t('tableLbl')}</summary><div class="tscroll"><table><thead><tr><th>${t('lDate')}</th><th class="n">${t('tripsSeries')}</th><th>${t('thHoliday')}</th></tr></thead><tbody>${pd.map((n, i) => `<tr><td>${dLabel(i + d0)}</td><td class="n">${num(n)}</td><td>${s.holidays[i + d0] ? esc(t('holidays')[s.holidays[i + d0]] || s.holidays[i + d0]) : ''}</td></tr>`).join('')}</tbody></table></div></details></div>
   </div>
   <div class="card"><h3>${t('aTitle', esc(top.name))}</h3><p class="c">${t('aDesc')}</p>
     <div class="hb">${ag.map(a => `<div class="hr"><span>${esc(a.name)}</span><span class="tr"><i style="width:${(a.trips / agMax * 100).toFixed(1)}%"></i><span>${num(a.trips)}</span></span></div>`).join('')}</div>
@@ -530,7 +572,8 @@ function renderStats() {
   </div>
   <div class="cgrid">
     <div class="card"><h3>${t('fTitle', dec(med, 3))}</h3><p class="c">${t('fDesc', num(fares.length))}</p>
-      <div class="fig" id="fs"><svg></svg><div class="ctip"></div></div></div>
+      <div class="fig" id="fs"><svg></svg><div class="ctip"></div></div>
+      <details class="more"><summary>${t('tableLbl')}</summary><div class="tscroll"><table><thead><tr><th>${t('thRoute')}</th><th class="n">${t('thPrice')}</th><th class="n">km</th><th class="n">${t('thPerKm')}</th></tr></thead><tbody>${[...fares].sort((a, b) => b.eur / b.km - a.eur / a.km).map(f => `<tr><td>${esc(f.route)}</td><td class="n">${eur(Math.round(f.eur * 100))}</td><td class="n">${num(f.km)}</td><td class="n">${dec(f.eur / f.km, 3)}</td></tr>`).join('')}</tbody></table></div></details></div>
     <div class="card"><h3>${t('lTitle', dur(s.longest[0].min))}</h3><p class="c">${t('lDesc')}</p>
       <div class="scroll"><table class="stack"><thead><tr><th>${t('thRoute')}</th><th class="n">${t('thDur')}</th><th class="n">km</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.longest.map(r => `<tr><td>${esc(r.route)}</td><td class="n">${dur(r.min)}</td><td class="n">${num(r.km)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
   </div>
@@ -538,11 +581,10 @@ function renderStats() {
     <div class="card"><h3>${t('bTitle')}</h3><p class="c">${t('bDesc')}</p>
       <div class="scroll"><table><thead><tr><th>${t('place')}</th><th class="n">${t('thDeps')}</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.top_places.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${num(r.deps)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card"><h3>${t('rTitle')}</h3><p class="c">${t('rDesc', num(s.rare.length))}</p>
-      <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thRoute')}</th><th class="n">${t('thWeek')}</th><th></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}">${t('howTo')}</button></td></tr>`).join('')}</tbody></table></div></div>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thRoute')}</th><th class="n">${t('thWeek')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}">${t('howTo')}</button></td></tr>`).join('')}</tbody></table></div></div>
   </div>
   <p class="src">${t('src', `<a href="${esc(s.source)}">${esc(t('srcName'))}</a>`, esc(s.built), wkL)}</p>`;
 
-  const H = ['Darbadiena', 'Sestdiena', 'Svētdiena'];
   lineChart($('#fh'), { n: 24, series: H.map((k, i) => ({ name: DT[k], c: `--s${i + 1}`, vals: hrs[k] })),
     xTick: (i, sm) => i % (sm ? 6 : 3) === 0 ? `${i}:00` : '', xTip: i => `${i}:00–${i}:59` });
   lineChart($('#fd'), { n: pd.length, series: [{ name: t('tripsSeries'), c: '--s1', vals: pd }],
@@ -570,6 +612,14 @@ function renderStats() {
   dsvg.addEventListener('pointerleave', () => dt.style.display = 'none');
   scatter($('#fs'), fares, med);
   densityMap($('#dens'));
+  // grafikiem nosaukums ekrāna lasītājiem: kartītes virsraksts + apraksts
+  v.querySelectorAll('.card').forEach(card => {
+    const fig = card.querySelector('.fig > svg, .fig > canvas');
+    if (!fig) return;
+    let lbl = card.querySelector('h3').textContent + '. ' + (card.querySelector('p.c')?.textContent || '');
+    if (fig.closest('#fdist')) lbl += ' ' + dd.map(x => `${x.l}: ${num(x.n)}`).join('; ') + '.';
+    fig.setAttribute('role', 'img'); fig.setAttribute('aria-label', lbl);
+  });
   v.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
     const r = s.rare[+b.dataset.r], p = places.find(x => x.n === r.name && x.h === r.hint) || places.find(x => x.n === r.name);
     if (p) { setPlace('to', p); location.hash = '#planotajs'; runPlan(); window.scrollTo(0, 0); }

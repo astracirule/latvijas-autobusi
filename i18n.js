@@ -70,6 +70,10 @@ const I18N = {
     thWeek: 'Nedēļā', howTo: 'Kā nokļūt',
     src: (a, built, wk) => `Avots: ${a} (GTFS). Dati apstrādāti ${built}. Tipiskā nedēļa: ${wk}, bez svētku dienām. Km aprēķināti pa taisni starp secīgām pieturām, tāpēc faktiskais ceļš ir garāks.`,
     srcName: 'data.gov.lv — Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos',
+    showMap: 'Rādīt kartē', backToList: 'Atpakaļ uz sarakstu', twoFingers: 'Lai pārvietotu karti, izmantojiet divus pirkstus',
+    mapDesc: 'Karte ir papildu ilustrācija. Sākumu, galamērķi un maršrutu var izvēlēties un apskatīt arī ar formu un sarakstu.',
+    actionCol: 'Darbība', tableLbl: 'Datu tabula', thHour: 'Stunda', thPrice: 'Cena', thPerKm: '€/km', thHoliday: 'Svētki',
+    autoPicked: (typed, name) => `Ievadītajam „${typed}” izmantota tuvākā atbilstība „${name}”.`,
     holidays: {}
   },
   en: {
@@ -141,6 +145,10 @@ const I18N = {
     thWeek: 'A week', howTo: 'How to get there',
     src: (a, built, wk) => `Source: ${a} (GTFS). Data processed ${built}. Typical week: ${wk}, without public holidays. Km are straight-line distances between consecutive stops, so the actual road distance is longer.`,
     srcName: 'data.gov.lv — Bus timetable for intercity and regional routes',
+    showMap: 'Show on map', backToList: 'Back to the list', twoFingers: 'Use two fingers to move the map',
+    mapDesc: 'The map is an extra illustration. You can choose the start, destination and route, and read the trip details, with the form and the list too.',
+    actionCol: 'Action', tableLbl: 'Data table', thHour: 'Hour', thPrice: 'Price', thPerKm: '€/km', thHoliday: 'Holiday',
+    autoPicked: (typed, name) => `For “${typed}” the closest match “${name}” was used.`,
     holidays: {
       'Jaungada diena': 'New Year’s Day', 'Darba svētki': 'Labour Day', 'Neatkarības atjaunošanas diena': 'Restoration of Independence Day',
       'Līgo diena': 'Midsummer Eve', 'Jāņu diena': 'Midsummer Day', 'Proklamēšanas diena': 'Proclamation Day',

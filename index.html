@@ -19,7 +19,7 @@
 --line:light-dark(#dfe3ea,#283247);--band:light-dark(#0f3f8c,#0f2e66);--bandink:#ffffff;--acc:#ffb81c;--accink:#151a24;
 --dot:light-dark(#a3adc0,#3c4964);--route:light-dark(#0f3f8c,#7fb0ff);--walk:light-dark(#596275,#9aa4b5);
 --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);
---grid:light-dark(#e7e7e7,#303030);--axis:light-dark(#c2c2c2,#474747);--card:light-dark(#ffffff,#111a2b)}
+--grid:light-dark(#e7e7e7,#303030);--focus:light-dark(#0f3f8c,#ffb81c);--axis:light-dark(#c2c2c2,#474747);--card:light-dark(#ffffff,#111a2b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
@@ -27,22 +27,25 @@ h1,h2,h3,.t{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weig
 h2{font-size:clamp(28px,3.4vw,40px);text-wrap:balance}h3{font-size:22px;margin-bottom:10px}
 a{color:inherit}
 button,input,select{font:inherit;font-size:16px;color:inherit}
-:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+header :focus-visible{outline-color:#ffb81c}
+.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+h2.h3{font-size:22px;margin:0 0 10px}
 header{background:var(--band);color:var(--bandink);padding:18px max(4vw,16px) 0}
 .hrow{display:flex;flex-wrap:wrap;align-items:end;gap:8px 28px;justify-content:space-between;max-width:1400px;margin:0 auto}
 h1{font-size:clamp(32px,4.4vw,52px);display:flex;align-items:center;gap:14px}
 .sign{width:44px;height:44px;flex:none}
 .sub{opacity:.85;margin:4px 0 0;max-width:62ch}
 .hside{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.langbtn{min-height:40px;min-width:52px;padding:0 14px;border-radius:20px;border:2px solid #ffffff99;background:transparent;color:#fff;font-weight:700;cursor:pointer}
+.langbtn{min-height:44px;min-width:52px;padding:0 14px;border-radius:20px;border:2px solid #ffffff99;background:transparent;color:#fff;font-weight:700;cursor:pointer}
 .langbtn:hover{background:#ffffff22}
-@media(max-width:600px){.hside{align-items:flex-start}}
+@media(max-width:600px){header{padding:10px 16px 0}.hrow{flex-wrap:nowrap;align-items:center}h1{font-size:26px;gap:10px}.sign{width:32px;height:32px}[data-t=tagline],#feedinfo{display:none}nav{margin-top:10px;flex-wrap:nowrap;overflow-x:auto}nav a{padding:9px 12px 11px;white-space:nowrap;font-size:15px}.split{padding-top:14px}}
 nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:16px auto 0}
 nav a{padding:10px 16px 12px;text-decoration:none;border-radius:8px 8px 0 0;font-weight:600;color:var(--bandink);opacity:.85}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
 main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .split{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px;padding-top:24px}
-@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.mapwrap{position:relative!important;top:0!important;height:62vh!important}}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.mapwrap{position:relative!important;top:0!important;height:60vh!important;min-height:340px;scroll-margin-top:8px}}
 .panel{background:var(--panel);border-radius:14px;padding:18px}
 .f{display:grid;gap:12px}
 .f label{display:block;font-size:14px;font-weight:600;color:var(--mut);margin-bottom:4px}
@@ -56,14 +59,22 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .sug li[aria-selected=true],.sug li:hover{background:var(--panel)}
 .btn{white-space:nowrap;min-height:46px;border:0;border-radius:10px;padding:0 18px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accink)}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
-.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn.sm{min-height:44px;padding:0 14px;font-size:15px}
+.tomap{display:none;margin-top:10px}
+@media(max-width:900px){.tomap{display:inline-flex;align-items:center}}
 .swap{width:46px;padding:0;font-size:20px}
 details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px}
 .msg{color:var(--mut);margin:14px 2px}
 .res{display:grid;gap:12px;margin-top:16px}
-.jc{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 16px;cursor:pointer}
+.jc{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0}
+.jbtn{display:block;width:100%;text-align:left;background:none;border:0;padding:14px 16px;border-radius:14px;cursor:pointer;font:inherit;color:inherit}
+.jbtn:focus-visible{outline-offset:-3px}
+.jc .legs,.jc .tomap{margin-left:16px;margin-right:16px}.jc .tomap{margin-bottom:14px}
+.jc:not([aria-current=true]) .tomap{display:none}
+.chev{width:10px;height:10px;border-right:2.5px solid var(--mut);border-bottom:2.5px solid var(--mut);transform:rotate(45deg);margin:0 4px 4px 8px;flex:none;align-self:center}
+.jc[aria-current=true] .chev{transform:rotate(-135deg);margin-bottom:-4px}
 .jc[aria-current=true]{border-color:var(--route);box-shadow:0 0 0 2px var(--route) inset}
-.jt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.jt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.jbtn .chips{display:flex}
 .big{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:34px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .fare{margin-left:auto;font-weight:600;font-size:18px;white-space:nowrap}
 .cheap{font-size:13px;font-weight:600;background:var(--acc);color:var(--accink);border-radius:6px;padding:1px 6px;vertical-align:2px}
@@ -74,7 +85,7 @@ details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:
 .chip{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:1px 8px;font-weight:600;font-size:14px;background:var(--band);color:#fff;white-space:nowrap}
 .chip.w{background:transparent;color:var(--mut);border:1px dashed var(--line)}
 .legs{margin:12px 0 0;padding:0;list-style:none;display:none}
-.jc[aria-current=true] .legs{display:block}
+.jc[aria-current=true] .legs{display:block;margin-top:0;padding-bottom:4px}
 .leg{display:grid;grid-template-columns:58px 18px minmax(0,1fr);gap:0 10px}
 .leg .tm{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rail{position:relative}.rail::before{content:"";position:absolute;left:7px;top:14px;bottom:-14px;width:4px;background:var(--route);border-radius:2px}
@@ -87,9 +98,11 @@ details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:
 .leg details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .leg details ol{margin:4px 0 0;padding-left:20px;font-size:14px;color:var(--mut)}
 .mapwrap{position:sticky;top:12px;height:calc(100vh - 40px);min-height:460px;border-radius:14px;overflow:hidden;background:var(--panel)}
-.mapwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.mapwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-x pan-y;cursor:grab}
+.maphint{position:absolute;inset:auto 0 50% 0;margin:auto;width:max-content;max-width:80%;z-index:5;background:#151a24e6;color:#fff;padding:10px 14px;border-radius:10px;font-weight:600;text-align:center;pointer-events:none}
+.mob{display:none!important}@media(max-width:900px){.mob{display:block!important}}
 .mtools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:3}
-.mtools button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer}
+.mtools button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer}
 .mtip,.pop{position:absolute;z-index:4;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;pointer-events:none;box-shadow:0 6px 20px #0002;max-width:260px}
 .pop{pointer-events:auto;padding:10px}
 .pop .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
@@ -145,17 +158,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   </nav>
 </header>
 <main>
-  <div id="loading" class="loading"><p id="ltext" data-t="loading">Ielādē kustības sarakstu…</p><div class="bar"><i id="lbar"></i></div></div>
+  <div id="loading" class="loading"><p id="ltext" data-t="loading">Ielādē kustības sarakstu…</p><div class="bar" role="progressbar" id="lprog" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="ltext"><i id="lbar"></i></div></div>
 
   <div class="split" id="appview" hidden>
     <section>
       <form class="panel f" id="planform" autocomplete="off">
         <div class="od">
-          <div class="ac"><label for="from" data-t="lFrom">No</label><input id="from" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul></div>
+          <div class="ac"><label for="from" data-t="lFrom">No</label><input id="from" aria-autocomplete="list" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul></div>
           <span></span>
         </div>
         <div class="od" id="torow">
-          <div class="ac"><label for="to" data-t="lTo">Uz</label><input id="to" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
+          <div class="ac"><label for="to" data-t="lTo">Uz</label><input id="to" aria-autocomplete="list" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
           <button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button>
         </div>
         <div class="two">
@@ -174,11 +187,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         </details>
         <button class="btn" id="go" type="submit">Meklēt braucienu</button>
       </form>
-      <div id="out" aria-live="polite"></div>
+      <p id="status" class="sr" role="status" aria-live="polite"></p>
+      <div id="out"></div>
     </section>
     <div class="mapwrap" id="mapwrap">
-      <canvas id="map" data-ta="mapAria" aria-label="Latvijas autobusu pieturu karte"></canvas>
-      <div class="mtools"><button id="zin" data-ta="zin" aria-label="Pietuvināt">+</button><button id="zout" data-ta="zout" aria-label="Attālināt">−</button><button id="zfit" data-ta="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
+      <canvas id="map" role="img" aria-describedby="mapdesc" data-ta="mapAria" aria-label="Latvijas autobusu pieturu karte"></canvas>
+      <p id="mapdesc" class="sr" data-t="mapDesc"></p>
+      <div class="maphint" id="maphint" hidden data-t="twoFingers"></div>
+      <div class="mtools"><button id="ztolist" class="mob" data-ta="backToList" aria-label="Atpakaļ uz sarakstu" title="Atpakaļ uz sarakstu">↑</button><button id="zin" data-ta="zin" aria-label="Pietuvināt">+</button><button id="zout" data-ta="zout" aria-label="Attālināt">−</button><button id="zfit" data-ta="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
       <div class="mtip" id="mtip" hidden></div>
       <div class="pop" id="pop" hidden></div>
       <div class="mleg" id="mleg" hidden></div>
