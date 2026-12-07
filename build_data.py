@@ -299,7 +299,8 @@ def main():
     if fare_cents:
         for fr in rows(G, "fare_rules"):
             r = fr["route_id"]
-            if r in ridx and fr["fare_id"] in fare_cents:
+            # 0,00 € datu kopā nozīmē "cena nav norādīta" (komercreisi ar K numuru), nevis bezmaksas braucienu
+            if r in ridx and fare_cents.get(fr["fare_id"], 0) > 0:
                 o, d_ = zone2stop.get(fr["origin_id"]), zone2stop.get(fr["destination_id"])
                 if o and d_:
                     by_route[r][(sidx[o], sidx[d_])] = fare_cents[fr["fare_id"]]

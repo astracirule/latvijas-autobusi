@@ -25,7 +25,7 @@ function jPrice(j) {
 }
 function priceText(p) {
   if (!E.hasFares()) return 'cena ielādējas…';
-  if (p.unknown && !p.sum) return 'cena nav zināma';
+  if (p.unknown && !p.sum) return 'cena nav norādīta';
   return (p.unknown ? 'vismaz ' : '') + eur(p.sum);
 }
 const dayDate = d => new Date(START.getFullYear(), START.getMonth(), START.getDate() + d);
@@ -135,7 +135,7 @@ function legHTML(L, prev) {
     <div class="st">${esc(N.stops.name[L.from])}</div>
     ${prev && wait > 0 ? `<div class="info">Pārsēšanās, gaidīšana ${dur(wait)}</div>` : ''}
     <div class="info"><span class="chip">${esc(R[0])}</span> ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
-    ${E.hasFares() ? `<div class="info">Biļete: <b class="price">${(c => c == null ? 'cena nav zināma' : eur(c))(E.legPrice(L.trip, L.k1, L.k2))}</b></div>` : ''}
+    ${E.hasFares() ? `<div class="info">Biļete: ${(c => c != null ? `<b class="price">${eur(c)}</b>` : /^K/.test(R[0]) ? 'komercreiss, cenu datos nav — to nosaka pārvadātājs' : 'cena datos nav norādīta')(E.legPrice(L.trip, L.k1, L.k2))}</div>` : ''}
     ${mid.length ? `<details><summary>${L.k2 - L.k1} pieturas, ${dur(L.arr - L.dep)}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${dur(L.arr - L.dep)}, bez starppieturām</div>`}
   </div></li>`;
 }
