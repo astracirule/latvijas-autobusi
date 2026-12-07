@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pa Latviju ar autobusu</title>
-<meta name="claude:search" content="Latvijas starppilsētu un vietējās nozīmes autobusu maršrutu plānotājs, kas no atvērtajiem kustības saraksta datiem atrod braucienus ar pārsēšanos, arī uz mazāk apdzīvotām vietām. Lietotājs izvēlas sākuma un galamērķa pieturu, datumu un laiku, redz brauciena variantus ar biļešu cenām un līniju uz zīmētas pieturu kartes, var apskatīt, kur var aizbraukt dažu stundu laikā. Ietver arī statistiku par reisiem, pārvadātājiem, pieturām un biļešu cenām. Līdzīgs autoostas sarakstu tablo un ceļu atlantam.">
+<meta name="claude:search" content="Latvijas starppilsētu un vietējās nozīmes autobusu maršrutu plānotājs, kas no atvērtajiem kustības saraksta datiem atrod braucienus ar pārsēšanos, arī uz mazāk apdzīvotām vietām. Lietotājs izvēlas sākuma un galamērķa pieturu, datumu un laiku, redz brauciena variantus ar biļešu cenām un līniju uz zīmētas pieturu kartes, var apskatīt, kur var aizbraukt dažu stundu laikā. Ietver arī statistiku par reisiem, pārvadātājiem, pieturām un biļešu cenām. Līdzīgs autoostas sarakstu tablo un ceļu atlantam. Pieejams latviešu un angļu valodā (Latvia bus trip planner, timetable statistics).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -33,6 +33,10 @@ header{background:var(--band);color:var(--bandink);padding:18px max(4vw,16px) 0}
 h1{font-size:clamp(32px,4.4vw,52px);display:flex;align-items:center;gap:14px}
 .sign{width:44px;height:44px;flex:none}
 .sub{opacity:.85;margin:4px 0 0;max-width:62ch}
+.hside{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.langbtn{min-height:40px;min-width:52px;padding:0 14px;border-radius:20px;border:2px solid #ffffff99;background:transparent;color:#fff;font-weight:700;cursor:pointer}
+.langbtn:hover{background:#ffffff22}
+@media(max-width:600px){.hside{align-items:flex-start}}
 nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:16px auto 0}
 nav a{padding:10px 16px 12px;text-decoration:none;border-radius:8px 8px 0 0;font-weight:600;color:var(--bandink);opacity:.85}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
@@ -129,43 +133,43 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <header>
   <div class="hrow">
     <div>
-      <h1><svg class="sign" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="8" fill="#ffb81c"/><rect x="9" y="10" width="26" height="22" rx="4" fill="#0f3f8c"/><rect x="12" y="13" width="20" height="8" rx="1.5" fill="#fff"/><circle cx="15" cy="27" r="2" fill="#fff"/><circle cx="29" cy="27" r="2" fill="#fff"/><rect x="12" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/><rect x="28" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/></svg>Pa Latviju ar autobusu</h1>
-      <p class="sub">Brauciena plānotājs ar pārsēšanos starppilsētu un vietējās nozīmes reisos — arī uz vietām, kur autobuss pienāk reizi nedēļā.</p>
+      <h1><svg class="sign" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="8" fill="#ffb81c"/><rect x="9" y="10" width="26" height="22" rx="4" fill="#0f3f8c"/><rect x="12" y="13" width="20" height="8" rx="1.5" fill="#fff"/><circle cx="15" cy="27" r="2" fill="#fff"/><circle cx="29" cy="27" r="2" fill="#fff"/><rect x="12" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/><rect x="28" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/></svg><span data-t="title">Pa Latviju ar autobusu</span></h1>
+      <p class="sub" data-t="tagline">Brauciena plānotājs ar pārsēšanos starppilsētu un vietējās nozīmes reisos — arī uz vietām, kur autobuss pienāk reizi nedēļā.</p>
     </div>
-    <p class="sub" id="feedinfo"></p>
+    <div class="hside"><button type="button" class="langbtn" id="lang" lang="en" aria-label="Switch to English">EN</button><p class="sub" id="feedinfo"></p></div>
   </div>
-  <nav aria-label="Sadaļas">
-    <a href="#planotajs" data-v="plan">Plānot braucienu</a>
-    <a href="#sasniedzams" data-v="reach">Kur var aizbraukt</a>
-    <a href="#statistika" data-v="stats">Statistika</a>
+  <nav aria-label="Sadaļas" data-ta="navAria">
+    <a href="#planotajs" data-v="plan" data-t="navPlan">Plānot braucienu</a>
+    <a href="#sasniedzams" data-v="reach" data-t="navReach">Kur var aizbraukt</a>
+    <a href="#statistika" data-v="stats" data-t="navStats">Statistika</a>
   </nav>
 </header>
 <main>
-  <div id="loading" class="loading"><p id="ltext">Ielādē kustības sarakstu…</p><div class="bar"><i id="lbar"></i></div></div>
+  <div id="loading" class="loading"><p id="ltext" data-t="loading">Ielādē kustības sarakstu…</p><div class="bar"><i id="lbar"></i></div></div>
 
   <div class="split" id="appview" hidden>
     <section>
       <form class="panel f" id="planform" autocomplete="off">
         <div class="od">
-          <div class="ac"><label for="from">No</label><input id="from" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul></div>
+          <div class="ac"><label for="from" data-t="lFrom">No</label><input id="from" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul></div>
           <span></span>
         </div>
         <div class="od" id="torow">
-          <div class="ac"><label for="to">Uz</label><input id="to" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
-          <button type="button" class="btn ghost swap" id="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button>
+          <div class="ac"><label for="to" data-t="lTo">Uz</label><input id="to" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
+          <button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button>
         </div>
         <div class="two">
-          <div><label for="date">Datums</label><input type="date" id="date"></div>
-          <div><label for="time">Izbraukt pēc</label><input type="time" id="time" step="300"></div>
+          <div><label for="date" data-t="lDate">Datums</label><input type="date" id="date"></div>
+          <div><label for="time" data-t="lTime">Izbraukt pēc</label><input type="time" id="time" step="300"></div>
         </div>
         <div class="two" id="reachrow" hidden>
-          <div><label for="hrs">Brauciena laiks līdz</label><select id="hrs"><option value="1">1 stundai</option><option value="2">2 stundām</option><option value="3" selected>3 stundām</option><option value="5">5 stundām</option><option value="8">8 stundām</option><option value="14">14 stundām</option></select></div>
+          <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>
           <div></div>
         </div>
-        <details class="more"><summary>Pārsēšanās iestatījumi</summary>
+        <details class="more"><summary data-t="sumTransfer">Pārsēšanās iestatījumi</summary>
           <div class="two" style="margin-top:8px">
-            <div><label for="walk">Kājām starp pieturām</label><select id="walk"><option value="150">līdz 150 m</option><option value="500" selected>līdz 500 m</option><option value="1000">līdz 1 km</option><option value="2000">līdz 2 km</option></select></div>
-            <div><label for="chg">Laiks pārsēšanai</label><select id="chg"><option value="2">vismaz 2 min</option><option value="5" selected>vismaz 5 min</option><option value="10">vismaz 10 min</option><option value="20">vismaz 20 min</option></select></div>
+            <div><label for="walk" data-t="lWalk">Kājām starp pieturām</label><select id="walk"><option value="150" data-t="w150">līdz 150 m</option><option value="500" selected data-t="w500">līdz 500 m</option><option value="1000" data-t="w1000">līdz 1 km</option><option value="2000" data-t="w2000">līdz 2 km</option></select></div>
+            <div><label for="chg" data-t="lChg">Laiks pārsēšanai</label><select id="chg"><option value="2" data-t="c2">vismaz 2 min</option><option value="5" selected data-t="c5">vismaz 5 min</option><option value="10" data-t="c10">vismaz 10 min</option><option value="20" data-t="c20">vismaz 20 min</option></select></div>
           </div>
         </details>
         <button class="btn" id="go" type="submit">Meklēt braucienu</button>
@@ -173,8 +177,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div id="out" aria-live="polite"></div>
     </section>
     <div class="mapwrap" id="mapwrap">
-      <canvas id="map" aria-label="Latvijas autobusu pieturu karte"></canvas>
-      <div class="mtools"><button id="zin" aria-label="Pietuvināt">+</button><button id="zout" aria-label="Attālināt">−</button><button id="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
+      <canvas id="map" data-ta="mapAria" aria-label="Latvijas autobusu pieturu karte"></canvas>
+      <div class="mtools"><button id="zin" data-ta="zin" aria-label="Pietuvināt">+</button><button id="zout" data-ta="zout" aria-label="Attālināt">−</button><button id="zfit" data-ta="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
       <div class="mtip" id="mtip" hidden></div>
       <div class="pop" id="pop" hidden></div>
       <div class="mleg" id="mleg" hidden></div>
@@ -183,6 +187,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <div class="stats" id="statsview" hidden></div>
 </main>
+<script src="i18n.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body>

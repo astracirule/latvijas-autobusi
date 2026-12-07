@@ -1,11 +1,14 @@
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = new Intl.NumberFormat('lv-LV');
-const num = v => nf.format(v);
-const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const WD = ['svētdiena', 'pirmdiena', 'otrdiena', 'trešdiena', 'ceturtdiena', 'piektdiena', 'sestdiena'];
-const MON = ['janv.', 'febr.', 'marts', 'apr.', 'maijs', 'jūn.', 'jūl.', 'aug.', 'sept.', 'okt.', 'nov.', 'dec.'];
+let lang = 'lv';
+const t = (k, ...a) => { const v = I18N[lang][k] ?? I18N.lv[k]; return typeof v === 'function' ? v(...a) : v; };
+const fmtCache = {};
+const NF = (o = {}) => { const k = lang + JSON.stringify(o); return fmtCache[k] || (fmtCache[k] = new Intl.NumberFormat(t('locale'), o)); };
+const num = v => NF().format(v);
+const dec = (v, d) => NF({ minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+const perKm = v => lang === 'en' ? `€${v}/km` : `${v} €/km`;
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('lvbus.' + k)) ?? d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('lvbus.' + k, JSON.stringify(v)); } catch (e) {} } };
 
@@ -17,19 +20,19 @@ function hm(m) {
   return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` + (d > 0 ? `<span class="pl">+${d}</span>` : '');
 }
 const dur = m => (m >= 60 ? `${Math.floor(m / 60)} h ` : '') + (m % 60 || m < 60 ? `${m % 60} min` : '');
-const eur = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+const eur = c => NF({ style: 'currency', currency: 'EUR' }).format(c / 100);
 function jPrice(j) {
   let sum = 0, unknown = 0;
   for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); c == null ? unknown++ : sum += c; }
   return { sum, unknown };
 }
 function priceText(p) {
-  if (!E.hasFares()) return 'cena ielādējas…';
-  if (p.unknown && !p.sum) return 'cena nav norādīta';
-  return (p.unknown ? 'vismaz ' : '') + eur(p.sum);
+  if (!E.hasFares()) return t('priceLoading');
+  if (p.unknown && !p.sum) return t('priceNA');
+  return (p.unknown ? t('atLeast') : '') + eur(p.sum);
 }
 const dayDate = d => new Date(START.getFullYear(), START.getMonth(), START.getDate() + d);
-const dLabel = d => { const x = dayDate(d); return `${WD[x.getDay()]}, ${x.getDate()}. ${MON[x.getMonth()]}`; };
+const dLabel = d => { const x = dayDate(d); return t('dLabel', t('WD')[x.getDay()], x.getDate(), t('MON')[x.getMonth()]); };
 const isoLocal = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 
 // ---------- ielāde ar progresu ----------
@@ -59,10 +62,12 @@ function buildPlaces() {
   for (const p of places) if (/\bS?AO$/.test(p.n)) {
     const a = p.s[0], s = [];
     for (let i = 0; i < E.nS; i++) if (E.dist(a, i) <= 2000) s.push(i);
-    if (s.length > p.s.length) extra.push({ id: places.length + extra.length, n: p.n + ' un apkārtne', h: `${s.length} pieturas 2 km rādiusā`, s, w: s.reduce((t, i) => t + E.wk[i], 0), k: norm(p.n + ' un apkartne') });
+    if (s.length > p.s.length) extra.push({ id: places.length + extra.length, base: p.n, ext: true, s, w: s.reduce((t, i) => t + E.wk[i], 0), k: norm(p.n + ' un apkartne and surroundings') });
   }
   places.push(...extra);
+  relabel();
 }
+function relabel() { for (const p of places) if (p.ext) { p.n = p.base + t('surround'); p.h = t('surroundHint', p.s.length); } }
 function search(q) {
   q = norm(q.trim());
   if (!q) return [];
@@ -79,7 +84,7 @@ function setupAC(id) {
   let items = [], act = -1;
   const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
   const render = () => {
-    list.innerHTML = items.map((p, i) => `<li role="option" id="${id}-o${i}" aria-selected="${i === act}" data-i="${i}"><span>${esc(p.n)}</span><small>${esc(p.h)}<br>${num(p.w)} atiešanas nedēļā</small></li>`).join('');
+    list.innerHTML = items.map((p, i) => `<li role="option" id="${id}-o${i}" aria-selected="${i === act}" data-i="${i}"><span>${esc(p.n)}</span><small>${esc(p.h)}<br>${t('depsWeek', num(p.w))}</small></li>`).join('');
     list.hidden = !items.length; inp.setAttribute('aria-expanded', String(!!items.length));
     if (act >= 0) inp.setAttribute('aria-activedescendant', `${id}-o${act}`);
   };
@@ -109,13 +114,13 @@ function query() {
 function saveForm() {
   store.set('form', { from: sel.from && [sel.from.n, sel.from.h], to: sel.to && [sel.to.n, sel.to.h], walk: $('#walk').value, chg: $('#chg').value, hrs: $('#hrs').value });
 }
-function findSaved(v) { return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0])); }
+function findSaved(v) { return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
 
 function runPlan(more) {
   const A = resolve('from'), B = resolve('to'), q = query(), out = $('#out');
-  if (!A || !B) { out.innerHTML = `<p class="msg">Izvēlieties sākuma un galamērķa pieturu no saraksta.</p>`; return; }
+  if (!A || !B) { out.innerHTML = `<p class="msg">${t('pickBoth')}</p>`; return; }
   setPlace('from', A); setPlace('to', B); saveForm();
-  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">Kustības saraksts pieejams no ${dLabel(1)} līdz ${dLabel(N.days - 1)}.</p>`; return; }
+  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; return; }
   if (more && lastPlan) q.t0 = lastPlan.js[lastPlan.js.length - 1].dep + 1;
   const js = E.plan({ ...q, origins: A.s, targets: B.s }, 5);
   if (more && lastPlan) lastPlan.js.push(...js.filter(j => !lastPlan.js.some(o => o.dep === j.dep && o.arr === j.arr)));
@@ -125,7 +130,7 @@ function runPlan(more) {
 
 function legHTML(L, prev) {
   if (L.type === 'walk') {
-    return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail w"><i style="border-color:var(--walk)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[L.from])}</div><div class="info">Kājām ${num(L.m)} m līdz pieturai „${esc(N.stops.name[L.to])}”, ~${L.w} min</div></div></li>`;
+    return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail w"><i style="border-color:var(--walk)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[L.from])}</div><div class="info">${t('walkLeg', num(L.m), esc(N.stops.name[L.to]), L.w)}</div></div></li>`;
   }
   const T = E.trips[L.trip], R = N.routes[T.r], off = L.off * 1440;
   const wait = prev ? L.dep - prev.arr : 0;
@@ -133,32 +138,32 @@ function legHTML(L, prev) {
   for (let k = L.k1 + 1; k < L.k2; k++) mid.push(`<li>${hm(T.arr[k] + off)} ${esc(N.stops.name[T.s[k]])}</li>`);
   return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail"><i></i></span><div class="bd">
     <div class="st">${esc(N.stops.name[L.from])}</div>
-    ${prev && wait > 0 ? `<div class="info">Pārsēšanās, gaidīšana ${dur(wait)}</div>` : ''}
+    ${prev && wait > 0 ? `<div class="info">${t('transferWait', dur(wait))}</div>` : ''}
     <div class="info"><span class="chip">${esc(R[0])}</span> ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
-    ${E.hasFares() ? `<div class="info">Biļete: ${(c => c != null ? `<b class="price">${eur(c)}</b>` : /^K/.test(R[0]) ? 'komercreiss, cenu datos nav — to nosaka pārvadātājs' : 'cena datos nav norādīta')(E.legPrice(L.trip, L.k1, L.k2))}</div>` : ''}
-    ${mid.length ? `<details><summary>${L.k2 - L.k1} pieturas, ${dur(L.arr - L.dep)}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${dur(L.arr - L.dep)}, bez starppieturām</div>`}
+    ${E.hasFares() ? `<div class="info">${t('ticket')}${(c => c != null ? `<b class="price">${eur(c)}</b>` : /^K/.test(R[0]) ? t('commercial') : t('legNoPrice'))(E.legPrice(L.trip, L.k1, L.k2))}</div>` : ''}
+    ${mid.length ? `<details><summary>${t('stopsDur', L.k2 - L.k1, dur(L.arr - L.dep))}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${t('nonstop', dur(L.arr - L.dep))}</div>`}
   </div></li>`;
 }
 function renderPlan() {
   const { A, B, q, js } = lastPlan, out = $('#out');
   if (!js.length) {
     const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips);
-    out.innerHTML = `<p class="msg">No „${esc(A.n)}” uz „${esc(B.n)}” pēc ${hm(q.t0)} (${dLabel(q.day)}) un nākamajā dienā savienojums netika atrasts.</p>
-      ${sd.length ? `<div class="panel"><h3>Kad uz „${esc(B.n)}” kursē autobuss</h3><p class="meta">Tuvāko 14 dienu laikā reisi caur šo vietu ir šajās dienās — izvēlieties kādu no tām:</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${x.trips}</button>`).join('')}</div></div>`
-      : `<p class="msg">Tuvāko 14 dienu laikā caur šo vietu reisu nav. Pamēģiniet lielāku kājāmiešanas attālumu iestatījumos vai tuvāku pieturu.</p>`}`;
+    out.innerHTML = `<p class="msg">${t('noConn', esc(A.n), esc(B.n), hm(q.t0), dLabel(q.day))}</p>
+      ${sd.length ? `<div class="panel"><h3>${t('whenRuns', esc(B.n))}</h3><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${x.trips}</button>`).join('')}</div></div>`
+      : `<p class="msg">${t('noneIn14')}</p>`}`;
     out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = '00:00'; runPlan(); });
     drawMap(); return;
   }
-  out.innerHTML = `<p class="msg">${dLabel(q.day)} · ${js.length} ${js.length % 10 === 1 && js.length % 100 !== 11 ? 'variants' : 'varianti'} no „${esc(A.n)}” uz „${esc(B.n)}”</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
+  out.innerHTML = `<p class="msg">${t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n))}</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
     const pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
-    const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">kājām ${L.w} min</span>`).join('<span aria-hidden="true">›</span>');
+    const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
     return `<article class="jc" tabindex="0" data-i="${i}" aria-current="${i === selJ}">
-      <div class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${j.transfers ? j.transfers + ' pārsēšanās' : 'tiešais reiss'}</span><span class="fare">${priceText(pr)}${cheap ? ' <span class="cheap">lētākais</span>' : ''}</span></div>
+      <div class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}</span><span class="fare">${priceText(pr)}${cheap ? ` <span class="cheap">${t('cheapest')}</span>` : ''}</span></div>
       <div class="chips">${chips}</div>
       <ol class="legs">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
-        <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">Galamērķis</div></div></li></ol>
+        <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div></div></li></ol>
     </article>`;
-  }).join(''); })() + `</div><p class="meta">Cenas — pēc data.gov.lv tarifiem, pilna biļete katram reisam atsevišķi, bez atlaidēm.</p><p><button class="btn ghost" id="more" type="button">Rādīt vēlākus variantus</button></p>`;
+  }).join(''); })() + `</div><p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t('more')}</button></p>`;
   out.querySelectorAll('.jc').forEach(c => {
     const f = () => { selJ = +c.dataset.i; out.querySelectorAll('.jc').forEach(x => x.setAttribute('aria-current', String(x === c))); fitJourney(); };
     c.addEventListener('click', e => { if (!e.target.closest('details')) f(); });
@@ -172,9 +177,9 @@ function renderPlan() {
 const BUCKETS = [60, 120, 180, 300, 480, 840];
 function runReach() {
   const A = resolve('from'), q = query(), out = $('#out');
-  if (!A) { out.innerHTML = `<p class="msg">Izvēlieties sākuma pieturu.</p>`; return; }
+  if (!A) { out.innerHTML = `<p class="msg">${t('pickStart')}</p>`; return; }
   setPlace('from', A); saveForm();
-  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">Datums ārpus kustības saraksta perioda.</p>`; return; }
+  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('dateOut')}</p>`; return; }
   const H = +$('#hrs').value;
   const R = E.reach({ ...q, origins: A.s, maxT: q.t0 + H * 60 });
   const bestP = new Map();
@@ -188,12 +193,12 @@ function runReach() {
   const cnt = bk.map((b, i) => rows.filter(r => r.t <= b && (i === 0 || r.t > bk[i - 1])).length);
   reachRes = { A, q, H, S: R.S, journeyTo: R.journeyTo };
   const far = rows.sort((a, b) => b.km - a.km).slice(0, 12);
-  out.innerHTML = `<div class="panel" style="margin-top:16px"><p class="big">${num(rows.length)} vietas</p>
-    <p class="meta">sasniedzamas ${H} ${H === 1 ? 'stundas' : 'stundu'} laikā no „${esc(A.n)}”, izbraucot ${dLabel(q.day)} pēc ${hm(q.t0)}.</p>
-    <table><thead><tr><th>Brauciena laiks</th><th class="n">Jaunas vietas</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : 'līdz '}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table></div>
-    <h3 style="margin-top:20px">Tālākās sasniedzamās vietas</h3>
-    <table class="stack"><thead><tr><th>Vieta</th><th class="n">Attālums</th><th class="n">Ierašanās</th><th></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<br><small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">Maršruts</button></td></tr>`).join('')}</tbody></table>
-    <p class="msg">Uzklikšķiniet uz kartes punkta, lai redzētu maršrutu līdz tam.</p>`;
+  out.innerHTML = `<div class="panel" style="margin-top:16px"><p class="big">${t('nPlaces', num(rows.length))}</p>
+    <p class="meta">${t('reachable', H, esc(A.n), dLabel(q.day), hm(q.t0))}</p>
+    <table><thead><tr><th>${t('travelTime')}</th><th class="n">${t('newPlaces')}</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : t('upTo')}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table></div>
+    <h3 style="margin-top:20px">${t('farthest')}</h3>
+    <table class="stack"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<br><small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
+    <p class="msg">${t('clickMap')}</p>`;
   out.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPlace('to', places[+b.dataset.p]); location.hash = '#planotajs'; runPlan(); });
   drawMap(); fitStops(A.s.concat(far.map(r => r.s)));
 }
@@ -255,7 +260,7 @@ function drawMap() {
       for (let i = 0; i < E.nS; i++) { const t = S[i] - q.t0; if (S[i] < E.INF && t <= bk[b] && (b === 0 || t > bk[b - 1])) { ctx.beginPath(); ctx.arc(px(SX[i]), py(SY[i]), r + 1.2, 0, 7); ctx.fill(); } }
     }
     legend.hidden = false;
-    legend.innerHTML = `Brauciena laiks līdz<div class="ramp">${col.ramp.map(c => `<span style="background:${c}"></span>`).join('')}</div><div class="ramp">${BUCKETS.map(b => `<small style="flex:1;text-align:center">${b / 60} h</small>`).join('')}</div>`;
+    legend.innerHTML = `${t('legendReach')}<div class="ramp">${col.ramp.map(c => `<span style="background:${c}"></span>`).join('')}</div><div class="ramp">${BUCKETS.map(b => `<small style="flex:1;text-align:center">${b / 60} h</small>`).join('')}</div>`;
   } else {
     legend.hidden = true;
     ctx.fillStyle = col.dot;
@@ -352,8 +357,8 @@ function setupMap() {
     if (s < 0) { tip.hidden = true; return; }
     const p = places[E.placeOf[s]];
     let extra = '';
-    if (curView === 'reach' && reachRes && reachRes.S[s] < E.INF) extra = `<br>Ierašanās ${hm(reachRes.S[s])} (${dur(reachRes.S[s] - reachRes.q.t0)})`;
-    tip.innerHTML = `<b>${esc(N.stops.name[s])}</b><br><span class="meta">${esc(p.h)} · ${num(E.wk[s])} atiešanas nedēļā</span>${extra}`;
+    if (curView === 'reach' && reachRes && reachRes.S[s] < E.INF) extra = `<br>${t('tipArr', hm(reachRes.S[s]), dur(reachRes.S[s] - reachRes.q.t0))}`;
+    tip.innerHTML = `<b>${esc(N.stops.name[s])}</b><br><span class="meta">${esc(p.h)} · ${t('depsWeek', num(E.wk[s]))}</span>${extra}`;
     tip.hidden = false;
     tip.style.left = Math.min(mx + 14, W - 270) + 'px'; tip.style.top = (my + 14) + 'px';
   });
@@ -364,7 +369,7 @@ function setupMap() {
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, s = nearest(mx, my, e.pointerType === 'mouse' ? 12 : 22);
     if (s < 0) return;
     const p = places[E.placeOf[s]];
-    pop.innerHTML = `<b>${esc(N.stops.name[s])}</b><br><span class="meta">${esc(p.h)}</span><div class="row"><button class="btn sm" data-a="from">No šejienes</button><button class="btn sm" data-a="to">Uz šejieni</button></div>`;
+    pop.innerHTML = `<b>${esc(N.stops.name[s])}</b><br><span class="meta">${esc(p.h)}</span><div class="row"><button class="btn sm" data-a="from">${t('fromHere')}</button><button class="btn sm" data-a="to">${t('toHere')}</button></div>`;
     pop.hidden = false; tip.hidden = true;
     pop.style.left = Math.max(6, Math.min(mx - 20, W - 250)) + 'px'; pop.style.top = Math.min(my + 14, H - 110) + 'px';
     pop.querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -386,7 +391,7 @@ function show(v) {
   document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#appview').hidden = v === 'stats'; $('#statsview').hidden = v !== 'stats';
   $('#torow').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach';
-  $('#go').textContent = v === 'reach' ? 'Rādīt sasniedzamās vietas' : 'Meklēt braucienu';
+  $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
   $('#pop').hidden = true;
   if (v === 'stats') { renderStats(); return; }
   if (v === 'reach') runReach(); else if (lastPlan) renderPlan(); else runPlan();
@@ -396,7 +401,7 @@ function route() { const h = location.hash.slice(1); show(h === 'statistika' ? '
 // ---------- statistika ----------
 let statsDone = false;
 function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p; return 10 * p; }
-const compact = v => v >= 10000 ? nf.format(Math.round(v / 1000)) + 'K' : nf.format(v);
+const compact = v => v >= 10000 ? num(Math.round(v / 1000)) + 'K' : num(v);
 function lineChart(box, { series, n, xTick, xTip, marks = [] }) {
   const svg = box.querySelector('svg'), tipEl = box.querySelector('.ctip');
   let geo;
@@ -438,11 +443,11 @@ function scatter(box, pts, slope) {
     const X = v => L + v / mx * iw, Y = v => T + ih - v / my * ih;
     geo = { X, Y };
     let g = '';
-    for (let k = 0; k <= 4; k++) { const v = my * k / 4; g += `<line x1="${L}" x2="${L + iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(${k ? '--grid' : '--axis'})"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${v} €</text>`; }
+    for (let k = 0; k <= 4; k++) { const v = my * k / 4; g += `<line x1="${L}" x2="${L + iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(${k ? '--grid' : '--axis'})"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${lang === 'en' ? '€' + v : v + ' €'}</text>`; }
     for (let k = 0; k <= 5; k++) { const v = mx * k / 5; g += `<text x="${X(v)}" y="${H - 14}" text-anchor="middle" font-size="12" fill="var(--mut)">${v}${k === 5 ? ' km' : ''}</text>`; }
     g += pts.map(p => `<circle cx="${X(p.km).toFixed(1)}" cy="${Y(p.eur).toFixed(1)}" r="4" fill="var(--s1)" fill-opacity=".75" stroke="var(--card)" stroke-width="1.5"/>`).join('');
     const ex = Math.min(mx, my / slope) * 0.92;
-    g += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(ex)}" y2="${Y(ex * slope)}" stroke="var(--s2)" stroke-width="2"/><text x="${X(ex) + 6}" y="${Math.max(T + 12, Y(ex * slope) + 4)}" text-anchor="${X(ex) > W - 140 ? 'end' : 'start'}" font-size="13" fill="var(--ink)">vidēji ${slope.toFixed(3).replace('.', ',')} €/km</text><g id="sh"></g>`;
+    g += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(ex)}" y2="${Y(ex * slope)}" stroke="var(--s2)" stroke-width="2"/><text x="${X(ex) + 6}" y="${Math.max(T + 12, Y(ex * slope) + 4)}" text-anchor="${X(ex) > W - 140 ? 'end' : 'start'}" font-size="13" fill="var(--ink)">${t('avgKm', dec(slope, 3))}</text><g id="sh"></g>`;
     svg.innerHTML = g;
   };
   const ro = new ResizeObserver(draw); ro.observe(svg);
@@ -453,7 +458,7 @@ function scatter(box, pts, slope) {
     for (const p of pts) { const d = (geo.X(p.km) - x) ** 2 + (geo.Y(p.eur) - y) ** 2; if (d < bd) { bd = d; b = p; } }
     if (!b) { tipEl.style.display = 'none'; svg.querySelector('#sh').innerHTML = ''; return; }
     svg.querySelector('#sh').innerHTML = `<circle cx="${geo.X(b.km)}" cy="${geo.Y(b.eur)}" r="7" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/>`;
-    tipEl.innerHTML = `<b>${esc(b.route)}</b><br>${b.eur.toFixed(2).replace('.', ',')} € · ${num(b.km)} km · ${(b.eur / b.km).toFixed(3).replace('.', ',')} €/km<br>${esc(b.agency)}`;
+    tipEl.innerHTML = `<b>${esc(b.route)}</b><br>${eur(Math.round(b.eur * 100))} · ${num(b.km)} km · ${perKm(dec(b.eur / b.km, 3))}<br>${esc(b.agency)}`;
     tipEl.style.display = 'block';
     tipEl.style.left = Math.max(0, Math.min(geo.X(b.km) + 12, r.width - tipEl.offsetWidth - 4)) + 'px'; tipEl.style.top = Math.max(0, geo.Y(b.eur) - 60) + 'px';
   });
@@ -475,7 +480,7 @@ function densityMap(c) {
       const r = 1.2 + k * 0.45;
       for (let i = 0; i < E.nS; i++) { const v = E.wk[i]; if (v >= lo && v <= hi) { g.beginPath(); g.arc(X(SX[i]), Y(SY[i]), r, 0, 7); g.fill(); } }
     });
-    $('#dleg').innerHTML = `Atiešanas nedēļā vienā pieturā<div class="ramp">${ramp.map(x => `<span style="background:${x}"></span>`).join('')}</div><div class="rl"><span>1–7</span><span>51–150</span><span>500+</span></div>`;
+    $('#dleg').innerHTML = `${t('densLegend')}<div class="ramp">${ramp.map(x => `<span style="background:${x}"></span>`).join('')}</div><div class="rl"><span>1–7</span><span>51–150</span><span>500+</span></div>`;
   };
   densDraw = draw;
   const ro = new ResizeObserver(draw); ro.observe(c);
@@ -485,7 +490,7 @@ function renderStats() {
   statsDone = true;
   const s = ST, c = s.counts, wt = s.week_totals, v = $('#statsview');
   const wk0 = new Date(s.week + 'T12:00:00'), wk1 = new Date(wk0); wk1.setDate(wk0.getDate() + 6);
-  const wkL = `${wk0.getDate()}.–${wk1.getDate()}. ${MON[wk1.getMonth()]}`;
+  const wkL = t('weekRange', wk0.getDate(), wk1.getDate(), t('MON')[wk1.getMonth()]);
   const hrs = s.hours, tot = k => hrs[k].reduce((a, b) => a + b, 0);
   const sunPct = Math.round(tot('Svētdiena') / tot('Darbadiena') * 100);
   const peak = hrs.Darbadiena.indexOf(Math.max(...hrs.Darbadiena));
@@ -495,53 +500,54 @@ function renderStats() {
   const fares = s.fares.filter(f => f.km >= 5 && f.eur > 0), med = fares.reduce((a, f) => a + f.km * f.eur, 0) / fares.reduce((a, f) => a + f.km * f.km, 0);
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
   const top = s.agencies[0];
+  const DT = t('dayTypes');
   v.innerHTML = `
-  <section><h2>Latvijas reģionālie autobusi skaitļos</h2>
-    <p class="lead">Tipiskā nedēļā (${wkL}) kursē ${num(wt.trips)} reisi, kas kopā nobrauc ${(wt.km / 1e6).toFixed(2).replace('.', ',')} milj. km. Puse reisu ir īsāki par ${String(s.median_km).replace('.', ',')} km un ${s.median_min} minūtēm.</p></section>
+  <section><h2>${t('sTitle')}</h2>
+    <p class="lead">${t('sLead', wkL, num(wt.trips), dec(wt.km / 1e6, 2), dec(s.median_km, 1), s.median_min)}</p></section>
   <div class="tiles">
-    <div class="tile"><b>${num(wt.trips)}</b><span>reisi tipiskā nedēļā</span></div>
-    <div class="tile"><b>${num(c.stops)}</b><span>pieturas (${num(c.places)} vietas)</span></div>
-    <div class="tile"><b>${num(c.routes)}</b><span>maršruti</span></div>
-    <div class="tile"><b>${num(ag.length)}</b><span>pārvadātāji ar reisiem tajā nedēļā</span></div>
-    <div class="tile"><b>${(wt.km / 1e6).toFixed(2).replace('.', ',')} milj.</b><span>km nedēļā</span></div>
-    <div class="tile"><b>${String(wt.speed).replace('.', ',')} km/h</b><span>vidējais ātrums pa taisni starp pieturām</span></div>
+    <div class="tile"><b>${num(wt.trips)}</b><span>${t('tTrips')}</span></div>
+    <div class="tile"><b>${num(c.stops)}</b><span>${t('tStops', num(c.places))}</span></div>
+    <div class="tile"><b>${num(c.routes)}</b><span>${t('tRoutes')}</span></div>
+    <div class="tile"><b>${num(ag.length)}</b><span>${t('tAgencies')}</span></div>
+    <div class="tile"><b>${t('tKmVal', dec(wt.km / 1e6, 2))}</b><span>${t('tKm')}</span></div>
+    <div class="tile"><b>${dec(wt.speed, 1)} km/h</b><span>${t('tSpeed')}</span></div>
   </div>
   <div class="cgrid">
-    <div class="card"><h3>Svētdienās kursē ${sunPct}% no darbadienas reisiem</h3><p class="c">Reisu sākumi pa stundām tipiskās nedēļas trešdienā, sestdienā un svētdienā. Darbadienās visvairāk reisu sākas ${peak}:00–${peak}:59.</p>
-      <div class="lgd"><span><i style="background:var(--s1)"></i>Darbadiena</span><span><i style="background:var(--s2)"></i>Sestdiena</span><span><i style="background:var(--s3)"></i>Svētdiena</span></div>
+    <div class="card"><h3>${t('hTitle', sunPct)}</h3><p class="c">${t('hDesc', peak)}</p>
+      <div class="lgd"><span><i style="background:var(--s1)"></i>${DT.Darbadiena}</span><span><i style="background:var(--s2)"></i>${DT.Sestdiena}</span><span><i style="background:var(--s3)"></i>${DT.Svētdiena}</span></div>
       <div class="fig" id="fh"><svg></svg><div class="ctip"></div></div></div>
-    <div class="card"><h3>Svētku dienās reisu skaits krītas</h3><p class="c">Reisu skaits katrā dienā no ${dLabel(d0)} līdz ${dLabel(s.days - 1)}. Vismazāk — ${dLabel(minI + d0)} (${num(pd[minI])}). Vertikālās līnijas — svētku dienas.</p>
+    <div class="card"><h3>${t('dTitle')}</h3><p class="c">${t('dDesc', dLabel(d0), dLabel(s.days - 1), dLabel(minI + d0), num(pd[minI]))}</p>
       <div class="fig" id="fd"><svg></svg><div class="ctip"></div></div></div>
   </div>
-  <div class="card"><h3>${esc(top.name)} veic visvairāk reisu</h3><p class="c">Reisi tipiskā nedēļā pa pārvadātājiem.</p>
+  <div class="card"><h3>${t('aTitle', esc(top.name))}</h3><p class="c">${t('aDesc')}</p>
     <div class="hb">${ag.map(a => `<div class="hr"><span>${esc(a.name)}</span><span class="tr"><i style="width:${(a.trips / agMax * 100).toFixed(1)}%"></i><span>${num(a.trips)}</span></span></div>`).join('')}</div>
-    <details class="more" style="margin-top:12px"><summary>Tabula ar maršrutiem, km un pieturām</summary><div class="scroll"><table><thead><tr><th>Pārvadātājs</th><th class="n">Maršruti</th><th class="n">Reisi nedēļā</th><th class="n">km nedēļā</th><th class="n">Pieturas</th></tr></thead><tbody>${s.agencies.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${num(a.routes)}</td><td class="n">${num(a.trips)}</td><td class="n">${num(a.km)}</td><td class="n">${num(a.stops)}</td></tr>`).join('')}</tbody></table></div></details></div>
+    <details class="more" style="margin-top:12px"><summary>${t('aTable')}</summary><div class="scroll"><table><thead><tr><th>${t('thAgency')}</th><th class="n">${t('thRoutes')}</th><th class="n">${t('thTripsWk')}</th><th class="n">${t('thKmWk')}</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.agencies.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${num(a.routes)}</td><td class="n">${num(a.trips)}</td><td class="n">${num(a.km)}</td><td class="n">${num(a.stops)}</td></tr>`).join('')}</tbody></table></div></details></div>
   <div class="cgrid">
-    <div class="card"><h3>Autobusu tīkls aptver visu Latviju, bet blīvums atšķiras</h3><p class="c">Katrs punkts ir pietura; jo tumšāks un lielāks, jo vairāk atiešanu nedēļā.</p>
+    <div class="card"><h3>${t('mTitle')}</h3><p class="c">${t('mDesc')}</p>
       <div class="fig tall"><canvas id="dens"></canvas><div class="mleg" id="dleg"></div></div></div>
-    <div class="card"><h3>${num(rareN)} vietās autobuss apstājas ne vairāk kā 7 reizes nedēļā</h3><p class="c">Vietu skaits pēc atiešanu skaita tipiskā nedēļā. „0” — vietas, kur reisi ir tikai citās nedēļās (piem., sezonāli).</p>
+    <div class="card"><h3>${t('xTitle', num(rareN))}</h3><p class="c">${t('xDesc')}</p>
       <div class="fig" id="fdist"><svg></svg><div class="ctip"></div></div></div>
   </div>
   <div class="cgrid">
-    <div class="card"><h3>Biļete maksā ap ${med.toFixed(3).replace('.', ',')} € par kilometru</h3><p class="c">Pilna maršruta biļetes cena pret attālumu pa taisni starp pieturām, ${num(fares.length)} maršruti. Līnija — vidējā cena par km; īsos maršrutos km ir dārgāks.</p>
+    <div class="card"><h3>${t('fTitle', dec(med, 3))}</h3><p class="c">${t('fDesc', num(fares.length))}</p>
       <div class="fig" id="fs"><svg></svg><div class="ctip"></div></div></div>
-    <div class="card"><h3>Garākie maršruti ilgst līdz ${dur(s.longest[0].min)}</h3><p class="c">Ilgākais reiss katrā maršrutā.</p>
-      <div class="scroll"><table class="stack"><thead><tr><th>Maršruts</th><th class="n">Ilgums</th><th class="n">km</th><th class="n">Pieturas</th></tr></thead><tbody>${s.longest.map(r => `<tr><td>${esc(r.route)}</td><td class="n">${dur(r.min)}</td><td class="n">${num(r.km)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>${t('lTitle', dur(s.longest[0].min))}</h3><p class="c">${t('lDesc')}</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>${t('thRoute')}</th><th class="n">${t('thDur')}</th><th class="n">km</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.longest.map(r => `<tr><td>${esc(r.route)}</td><td class="n">${dur(r.min)}</td><td class="n">${num(r.km)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
   </div>
   <div class="cgrid">
-    <div class="card"><h3>Noslogotākās vietas</h3><p class="c">Atiešanas tipiskā nedēļā (visas vienāda nosaukuma pieturas līdz 1,5 km).</p>
-      <div class="scroll"><table><thead><tr><th>Vieta</th><th class="n">Atiešanas</th><th class="n">Pieturas</th></tr></thead><tbody>${s.top_places.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${num(r.deps)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card"><h3>Grūti sasniedzamās vietas</h3><p class="c">${num(s.rare.length)} vietas ar 1–2 atiešanām nedēļā. Nospiediet „Kā nokļūt”, lai atrastu dienu un savienojumu.</p>
-      <div class="tscroll"><table class="stack"><thead><tr><th>Vieta</th><th>Maršruts</th><th class="n">Nedēļā</th><th></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}">Kā nokļūt</button></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>${t('bTitle')}</h3><p class="c">${t('bDesc')}</p>
+      <div class="scroll"><table><thead><tr><th>${t('place')}</th><th class="n">${t('thDeps')}</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.top_places.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${num(r.deps)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>${t('rTitle')}</h3><p class="c">${t('rDesc', num(s.rare.length))}</p>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thRoute')}</th><th class="n">${t('thWeek')}</th><th></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}">${t('howTo')}</button></td></tr>`).join('')}</tbody></table></div></div>
   </div>
-  <p class="src">Avots: <a href="${esc(s.source)}">data.gov.lv — Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos</a> (GTFS). Dati apstrādāti ${esc(s.built)}. Tipiskā nedēļa: ${wkL}, bez svētku dienām. Km aprēķināti pa taisni starp secīgām pieturām, tāpēc faktiskais ceļš ir garāks.</p>`;
+  <p class="src">${t('src', `<a href="${esc(s.source)}">${esc(t('srcName'))}</a>`, esc(s.built), wkL)}</p>`;
 
   const H = ['Darbadiena', 'Sestdiena', 'Svētdiena'];
-  lineChart($('#fh'), { n: 24, series: H.map((k, i) => ({ name: k, c: `--s${i + 1}`, vals: hrs[k] })),
+  lineChart($('#fh'), { n: 24, series: H.map((k, i) => ({ name: DT[k], c: `--s${i + 1}`, vals: hrs[k] })),
     xTick: (i, sm) => i % (sm ? 6 : 3) === 0 ? `${i}:00` : '', xTip: i => `${i}:00–${i}:59` });
-  lineChart($('#fd'), { n: pd.length, series: [{ name: 'Reisi', c: '--s1', vals: pd }],
-    xTick: (i, sm) => { const x = dayDate(i + d0); return x.getDate() === 1 && (!sm || x.getMonth() % 2 === 0) ? MON[x.getMonth()] : ''; },
-    xTip: i => dLabel(i + d0) + (s.holidays[i + d0] ? ' · ' + s.holidays[i + d0] : ''),
+  lineChart($('#fd'), { n: pd.length, series: [{ name: t('tripsSeries'), c: '--s1', vals: pd }],
+    xTick: (i, sm) => { const x = dayDate(i + d0); return x.getDate() === 1 && (!sm || x.getMonth() % 2 === 0) ? t('MON')[x.getMonth()] : ''; },
+    xTip: i => dLabel(i + d0) + (s.holidays[i + d0] ? ' · ' + (t('holidays')[s.holidays[i + d0]] || s.holidays[i + d0]) : ''),
     marks: Object.keys(s.holidays).map(Number).filter(i => i >= d0).map(i => ({ i: i - d0 })) });
   // izkliedes stabiņi
   const fd = $('#fdist'), dsvg = fd.querySelector('svg'), dt = fd.querySelector('.ctip');
@@ -560,7 +566,7 @@ function renderStats() {
     dsvg.innerHTML = g;
   };
   new ResizeObserver(ddraw).observe(dsvg);
-  dsvg.addEventListener('pointermove', e => { const i = e.target.dataset?.i; if (i == null) { dt.style.display = 'none'; return; } const x = dd[i]; dt.innerHTML = `${num(x.n)} vietas ar ${esc(x.l)} atiešanām nedēļā`; dt.style.display = 'block'; const r = dsvg.getBoundingClientRect(); dt.style.left = Math.min(e.clientX - r.left + 10, r.width - dt.offsetWidth) + 'px'; dt.style.top = '0px'; });
+  dsvg.addEventListener('pointermove', e => { const i = e.target.dataset?.i; if (i == null) { dt.style.display = 'none'; return; } const x = dd[i]; dt.innerHTML = t('distTip', num(x.n), esc(x.l)); dt.style.display = 'block'; const r = dsvg.getBoundingClientRect(); dt.style.left = Math.min(e.clientX - r.left + 10, r.width - dt.offsetWidth) + 'px'; dt.style.top = '0px'; });
   dsvg.addEventListener('pointerleave', () => dt.style.display = 'none');
   scatter($('#fs'), fares, med);
   densityMap($('#dens'));
@@ -571,19 +577,38 @@ function renderStats() {
 }
 
 // ---------- palaišana ----------
+function applyLang() {
+  document.documentElement.lang = t('htmlLang'); document.title = t('title');
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('[data-tp]').forEach(e => { e.placeholder = t(e.dataset.tp); });
+  document.querySelectorAll('[data-ta]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.ta)); if (e.hasAttribute('title')) e.title = t(e.dataset.ta); });
+  const b = $('#lang');
+  b.textContent = t('switchTo'); b.setAttribute('aria-label', t('switchAria')); b.lang = lang === 'lv' ? 'en' : 'lv';
+}
+function setLang(l) {
+  lang = l; store.set('lang', l); applyLang();
+  if (!N) return;
+  relabel(); setPlace('from', sel.from); setPlace('to', sel.to);
+  $('#feedinfo').textContent = t('feedinfo', dLabel(1), dLabel(N.days - 1));
+  statsDone = false; densDraw = null; $('#statsview').innerHTML = '';
+  route();
+}
 async function init() {
+  lang = store.get('lang', 'lv') === 'en' ? 'en' : 'lv';
+  applyLang();
+  $('#lang').onclick = () => setLang(lang === 'lv' ? 'en' : 'lv');
   try {
-    const [n, st] = await Promise.all([getJSON('data/network.json', 'Ielādē kustības sarakstu'), fetch('data/stats.json').then(r => r.json())]);
+    const [n, st] = await Promise.all([getJSON('data/network.json', t('loadingSched')), fetch('data/stats.json').then(r => r.json())]);
     N = n; ST = st;
   } catch (e) {
-    $('#ltext').textContent = 'Neizdevās ielādēt datus (' + e.message + '). Lapu jāatver caur tīmekļa serveri, piem. „python -m http.server”.';
+    $('#ltext').textContent = t('loadFail', e.message);
     return;
   }
   E = makeEngine(N);
   const [y, m, d] = N.start.split('-').map(Number);
   START = new Date(y, m - 1, d);
   buildPlaces(); readCol(); setupMap();
-  $('#feedinfo').textContent = `Dati: data.gov.lv, saraksts no ${dLabel(1)} līdz ${dLabel(N.days - 1)}`;
+  $('#feedinfo').textContent = t('feedinfo', dLabel(1), dLabel(N.days - 1));
   const now = new Date();
   let day = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - START) / 864e5);
   if (day < 1 || day >= N.days) day = 1;
