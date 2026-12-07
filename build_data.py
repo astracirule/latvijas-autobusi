@@ -5,9 +5,9 @@ Lietošana:
     python build_data.py --download          # lejupielādē svaigus datus uz ./gtfs un ģenerē ./data
     python build_data.py --gtfs CEĻŠ         # izmanto jau lejupielādētus CSV failus
 
-Rezultāts: data/network.json (maršrutēšanai) un data/stats.json (statistikai).
+Rezultāts: data/network.json (maršrutēšanai), data/fares.json (biļešu cenas) un data/stats.json (statistikai).
 """
-import argparse, csv, datetime as dt, json, math, os, statistics, sys, urllib.request
+import argparse, base64, csv, datetime as dt, json, math, os, statistics, sys, urllib.request
 from collections import Counter, defaultdict
 
 DATASET = "autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos"
@@ -288,31 +288,48 @@ def main():
         r = t["route"]
         if r not in rep or len(t["seq"]) > len(trips[rep[r]]["seq"]):
             rep[r] = i
-    want = {}
+    # visu pieturu pāru cenas katram maršrutam (centos)
+    zone2stop = {}
+    for sid in used:
+        zone2stop.setdefault(stops_raw[sid].get("zone_id") or sid, sid)
+    fare_cents = {}
+    if os.path.exists(os.path.join(G, "fare_rules.csv")):
+        fare_cents = {fa["fare_id"]: round(float(fa["price"]) * 100) for fa in rows(G, "fare_attributes")}
+    by_route = defaultdict(dict)
+    if fare_cents:
+        for fr in rows(G, "fare_rules"):
+            r = fr["route_id"]
+            if r in ridx and fr["fare_id"] in fare_cents:
+                o, d_ = zone2stop.get(fr["origin_id"]), zone2stop.get(fr["destination_id"])
+                if o and d_:
+                    by_route[r][(sidx[o], sidx[d_])] = fare_cents[fr["fare_id"]]
+    palette = sorted({c for d in by_route.values() for c in d.values()})
+    if len(palette) > 255:
+        sys.exit("Pārāk daudz dažādu cenu vienbaita kodējumam")
+    pidx = {c: i for i, c in enumerate(palette)}
+    blob, fare_routes = bytearray(), []
+    for r in rlist:
+        d = by_route.get(r)
+        if not d:
+            fare_routes.append(None)
+            continue
+        zs = sorted({x for k in d for x in k})
+        zi = {x: i for i, x in enumerate(zs)}
+        n = len(zs)
+        m = bytearray([255]) * (n * n)
+        for (o, d_), c in d.items():
+            m[zi[o] * n + zi[d_]] = pidx[c]
+        fare_routes.append([zs, len(blob)])
+        blob += m
+    fares_json = {"pal": palette, "routes": fare_routes, "data": base64.b64encode(bytes(blob)).decode("ascii")}
+
+    fares = []
     for r, i in rep.items():
         seq = trips[i]["seq"]
-        o, d_ = stops_raw[seq[0][1]].get("zone_id") or seq[0][1], stops_raw[seq[-1][1]].get("zone_id") or seq[-1][1]
-        want[(r, o, d_)] = r
-    fid_for = {}
-    fares_ok = os.path.exists(os.path.join(G, "fare_rules.csv"))
-    if fares_ok:
-        for fr in rows(G, "fare_rules"):
-            k = (fr["route_id"], fr["origin_id"], fr["destination_id"])
-            if k in want:
-                fid_for[k] = fr["fare_id"]
-        need = set(fid_for.values())
-        price = {}
-        for fa in rows(G, "fare_attributes"):
-            if fa["fare_id"] in need:
-                price[fa["fare_id"]] = float(fa["price"])
-    fares = []
-    for (r, o, d_), _ in want.items():
-        f = fid_for.get((r, o, d_))
-        if f and f in price:
-            i = rep[r]
-            if trip_km[i] >= 2:
-                fares.append({"route": route_label(r), "eur": price[f], "km": round(trip_km[i], 1),
-                              "agency": agencies.get(routes[r]["agency_id"], "")})
+        c = by_route.get(r, {}).get((sidx[seq[0][1]], sidx[seq[-1][1]]))
+        if c is not None and trip_km[i] >= 2:
+            fares.append({"route": route_label(r), "eur": c / 100, "km": round(trip_km[i], 1),
+                          "agency": agencies.get(routes[r]["agency_id"], "")})
 
     agency_stats = sorted([{"name": agencies.get(k, k), "routes": len(v["routes"]), "trips": v["trips"],
                             "km": round(v["km"]), "stops": len(v["stops"])} for k, v in ag.items()],
@@ -353,6 +370,8 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "network.json"), "w", encoding="utf-8") as f:
         json.dump(network, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(a.out, "fares.json"), "w", encoding="utf-8") as f:
+        json.dump(fares_json, f, separators=(",", ":"))
     with open(os.path.join(a.out, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
     print(f"  pieturas {len(used)}, vietas {len(places)}, maršruti {len(rlist)}, kalendāri {len(masks)}, "

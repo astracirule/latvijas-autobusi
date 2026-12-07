@@ -220,6 +220,25 @@ function makeEngine(N) {
     return res;
   }
 
-  return { INF, nS, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
+  // ---------- biļešu cenas ----------
+  let FR = null;
+  function setFares(F) {
+    const bin = atob(F.data), data = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+    FR = { pal: F.pal, data, routes: F.routes.map(r => r && { stops: r[0], off: r[1], pos: null }) };
+  }
+  // Cena centos braucienam ar reisu `t` no pieturas k1 līdz k2 (indeksi reisa secībā); null, ja nav zināma.
+  function legPrice(t, k1, k2) {
+    if (!FR) return null;
+    const T = trips[t], R = FR.routes[T.r];
+    if (!R) return null;
+    if (!R.pos) { R.pos = new Map(); R.stops.forEach((s, i) => R.pos.set(s, i)); }
+    const a = R.pos.get(T.s[k1]), b = R.pos.get(T.s[k2]);
+    if (a == null || b == null) return null;
+    const v = FR.data[R.off + a * R.stops.length + b];
+    return v === 255 ? null : FR.pal[v];
+  }
+
+  return { INF, nS, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
 }
 if (typeof module !== 'undefined') module.exports = { makeEngine };

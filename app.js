@@ -17,6 +17,17 @@ function hm(m) {
   return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` + (d > 0 ? `<span class="pl">+${d}</span>` : '');
 }
 const dur = m => (m >= 60 ? `${Math.floor(m / 60)} h ` : '') + (m % 60 || m < 60 ? `${m % 60} min` : '');
+const eur = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+function jPrice(j) {
+  let sum = 0, unknown = 0;
+  for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); c == null ? unknown++ : sum += c; }
+  return { sum, unknown };
+}
+function priceText(p) {
+  if (!E.hasFares()) return 'cena ielādējas…';
+  if (p.unknown && !p.sum) return 'cena nav zināma';
+  return (p.unknown ? 'vismaz ' : '') + eur(p.sum);
+}
 const dayDate = d => new Date(START.getFullYear(), START.getMonth(), START.getDate() + d);
 const dLabel = d => { const x = dayDate(d); return `${WD[x.getDay()]}, ${x.getDate()}. ${MON[x.getMonth()]}`; };
 const isoLocal = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -124,6 +135,7 @@ function legHTML(L, prev) {
     <div class="st">${esc(N.stops.name[L.from])}</div>
     ${prev && wait > 0 ? `<div class="info">Pārsēšanās, gaidīšana ${dur(wait)}</div>` : ''}
     <div class="info"><span class="chip">${esc(R[0])}</span> ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
+    ${E.hasFares() ? `<div class="info">Biļete: <b class="price">${(c => c == null ? 'cena nav zināma' : eur(c))(E.legPrice(L.trip, L.k1, L.k2))}</b></div>` : ''}
     ${mid.length ? `<details><summary>${L.k2 - L.k1} pieturas, ${dur(L.arr - L.dep)}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${dur(L.arr - L.dep)}, bez starppieturām</div>`}
   </div></li>`;
 }
@@ -137,15 +149,16 @@ function renderPlan() {
     out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = '00:00'; runPlan(); });
     drawMap(); return;
   }
-  out.innerHTML = `<p class="msg">${dLabel(q.day)} · ${js.length} ${js.length % 10 === 1 && js.length % 100 !== 11 ? 'variants' : 'varianti'} no „${esc(A.n)}” uz „${esc(B.n)}”</p><div class="res">` + js.map((j, i) => {
+  out.innerHTML = `<p class="msg">${dLabel(q.day)} · ${js.length} ${js.length % 10 === 1 && js.length % 100 !== 11 ? 'variants' : 'varianti'} no „${esc(A.n)}” uz „${esc(B.n)}”</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
+    const pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
     const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">kājām ${L.w} min</span>`).join('<span aria-hidden="true">›</span>');
     return `<article class="jc" tabindex="0" data-i="${i}" aria-current="${i === selJ}">
-      <div class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${j.transfers ? j.transfers + ' pārsēšanās' : 'tiešais reiss'}</span></div>
+      <div class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${j.transfers ? j.transfers + ' pārsēšanās' : 'tiešais reiss'}</span><span class="fare">${priceText(pr)}${cheap ? ' <span class="cheap">lētākais</span>' : ''}</span></div>
       <div class="chips">${chips}</div>
       <ol class="legs">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">Galamērķis</div></div></li></ol>
     </article>`;
-  }).join('') + `</div><p><button class="btn ghost" id="more" type="button">Rādīt vēlākus variantus</button></p>`;
+  }).join(''); })() + `</div><p class="meta">Cenas — pēc data.gov.lv tarifiem, pilna biļete katram reisam atsevišķi, bez atlaidēm.</p><p><button class="btn ghost" id="more" type="button">Rādīt vēlākus variantus</button></p>`;
   out.querySelectorAll('.jc').forEach(c => {
     const f = () => { selJ = +c.dataset.i; out.querySelectorAll('.jc').forEach(x => x.setAttribute('aria-current', String(x === c))); fitJourney(); };
     c.addEventListener('click', e => { if (!e.target.closest('details')) f(); });
@@ -586,6 +599,7 @@ async function init() {
   $('#swap').onclick = () => { const a = sel.from, b = sel.to; setPlace('from', b); setPlace('to', a); lastPlan = null; runPlan(); };
   for (const k of ['walk', 'chg', 'hrs']) $('#' + k).addEventListener('change', saveForm);
   $('#loading').hidden = true;
+  fetch('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) renderPlan(); }).catch(() => {});
   window.addEventListener('hashchange', route);
   const reTheme = () => { readCol(); drawMap(); if (densDraw) densDraw(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reTheme);

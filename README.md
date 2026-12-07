@@ -6,6 +6,7 @@ balstoties uz data.gov.lv datu kopu
 
 ## Sadaļas
 - **Plānot braucienu**: līdz 5 variantiem ar pārsēšanos un kājām ejamiem posmiem starp tuvām pieturām.
+  Katram reisam rāda biļetes cenu pēc data.gov.lv tarifiem un brauciena kopsummu; lētākais variants ir atzīmēts.
   Ja konkrētajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām uz galamērķi kursē autobuss.
 - **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
 - **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
@@ -24,7 +25,7 @@ Datu kopa tiek atjaunota katru dienu. Svaigus datus lejupielādē un pārveido a
 ```
 python build_data.py --download
 ```
-Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data/network.json` un `data/stats.json`.
+Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data/network.json`, `data/fares.json` un `data/stats.json`.
 
 ## Publicēšana GitHub Pages
 1. GitHub izveido jaunu publisku repozitoriju (piem. `latvijas-autobusi`), bez README.
