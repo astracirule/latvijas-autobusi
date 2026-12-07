@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pa Latviju ar autobusu</title>
+<meta name="claude:search" content="Latvijas starppilsētu un vietējās nozīmes autobusu maršrutu plānotājs, kas no atvērtajiem kustības saraksta datiem atrod braucienus ar pārsēšanos, arī uz mazāk apdzīvotām vietām. Lietotājs izvēlas sākuma un galamērķa pieturu, datumu un laiku, redz brauciena variantus un līniju uz zīmētas pieturu kartes, var apskatīt, kur var aizbraukt dažu stundu laikā. Ietver arī statistiku par reisiem, pārvadātājiem, pieturām un biļešu cenām. Līdzīgs autoostas sarakstu tablo un ceļu atlantam.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: praktisks ceļotāja rīks, mierīgs un precīzs, kā labs autoostas saraksts.
+   IDEA: autoostas tablo + ceļu atlants: lielie izbraukšanas laiki, numurētas līnijas.
+   PICTURE: pašu zīmēta Latvijas karte no 10 000 pieturu punktiem ar iezīmētu braucienu.
+   COLOUR and TYPE: ceļa zīmju zilais laukums, balts papīrs, dzeltens akcents; Barlow Condensed laikiem, Barlow tekstam.
+   LAYOUT: zila josla ar nosaukumu un cilnēm; kreisajā kolonnā forma un varianti, labajā karte; zem 900px viss vienā kolonnā. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1320);--panel:light-dark(#f3f5f9,#141c2d);--ink:light-dark(#151a24,#e8ecf3);--mut:light-dark(#596275,#9aa4b5);
+--line:light-dark(#dfe3ea,#283247);--band:light-dark(#0f3f8c,#0f2e66);--bandink:#ffffff;--acc:#ffb81c;--accink:#151a24;
+--dot:light-dark(#a3adc0,#3c4964);--route:light-dark(#0f3f8c,#7fb0ff);--walk:light-dark(#596275,#9aa4b5);
+--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);
+--grid:light-dark(#e7e7e7,#303030);--axis:light-dark(#c2c2c2,#474747);--card:light-dark(#ffffff,#111a2b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,.t{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);text-wrap:balance}h3{font-size:22px;margin-bottom:10px}
+a{color:inherit}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{background:var(--band);color:var(--bandink);padding:18px max(4vw,16px) 0}
+.hrow{display:flex;flex-wrap:wrap;align-items:end;gap:8px 28px;justify-content:space-between;max-width:1400px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,52px);display:flex;align-items:center;gap:14px}
+.sign{width:44px;height:44px;flex:none}
+.sub{opacity:.85;margin:4px 0 0;max-width:62ch}
+nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:16px auto 0}
+nav a{padding:10px 16px 12px;text-decoration:none;border-radius:8px 8px 0 0;font-weight:600;color:var(--bandink);opacity:.85}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
+main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
+.split{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px;padding-top:24px}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.mapwrap{position:relative!important;top:0!important;height:62vh!important}}
+.panel{background:var(--panel);border-radius:14px;padding:18px}
+.f{display:grid;gap:12px}
+.f label{display:block;font-size:14px;font-weight:600;color:var(--mut);margin-bottom:4px}
+.f input,.f select{width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.od{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px;align-items:end}
+.ac{position:relative}
+.sug{position:absolute;z-index:20;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;max-height:320px;overflow:auto}
+.sug li{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.sug li small{color:var(--mut);text-align:right}
+.sug li[aria-selected=true],.sug li:hover{background:var(--panel)}
+.btn{white-space:nowrap;min-height:46px;border:0;border-radius:10px;padding:0 18px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accink)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.swap{width:46px;padding:0;font-size:20px}
+details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px}
+.msg{color:var(--mut);margin:14px 2px}
+.res{display:grid;gap:12px;margin-top:16px}
+.jc{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 16px;cursor:pointer}
+.jc[aria-current=true]{border-color:var(--route);box-shadow:0 0 0 2px var(--route) inset}
+.jt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:34px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pl{font-size:13px;vertical-align:super;color:var(--mut);font-family:Barlow,sans-serif}
+.meta{color:var(--mut);font-size:15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:1px 8px;font-weight:600;font-size:14px;background:var(--band);color:#fff;white-space:nowrap}
+.chip.w{background:transparent;color:var(--mut);border:1px dashed var(--line)}
+.legs{margin:12px 0 0;padding:0;list-style:none;display:none}
+.jc[aria-current=true] .legs{display:block}
+.leg{display:grid;grid-template-columns:58px 18px minmax(0,1fr);gap:0 10px}
+.leg .tm{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rail{position:relative}.rail::before{content:"";position:absolute;left:7px;top:14px;bottom:-14px;width:4px;background:var(--route);border-radius:2px}
+.rail.w::before{background:repeating-linear-gradient(var(--walk) 0 5px,transparent 5px 9px);width:3px}
+.rail.end::before{display:none}
+.rail i{position:absolute;left:2px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--route)}
+.leg .bd{padding-bottom:14px}
+.leg .st{font-weight:600}
+.leg .info{color:var(--mut);font-size:15px}
+.leg details summary{cursor:pointer;color:var(--mut);font-size:14px}
+.leg details ol{margin:4px 0 0;padding-left:20px;font-size:14px;color:var(--mut)}
+.mapwrap{position:sticky;top:12px;height:calc(100vh - 40px);min-height:460px;border-radius:14px;overflow:hidden;background:var(--panel)}
+.mapwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.mtools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:3}
+.mtools button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer}
+.mtip,.pop{position:absolute;z-index:4;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;pointer-events:none;box-shadow:0 6px 20px #0002;max-width:260px}
+.pop{pointer-events:auto;padding:10px}
+.pop .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.mleg{position:absolute;left:10px;bottom:10px;z-index:3;background:var(--card);border-radius:10px;padding:8px 10px;font-size:13px;border:1px solid var(--line)}
+.ramp{display:flex;gap:2px;margin-top:4px}.ramp span{flex:1;height:10px;border-radius:2px}
+.rl{display:flex;justify-content:space-between;gap:12px;color:var(--mut)}
+.loading{padding:60px 0;text-align:center;color:var(--mut)}
+.bar{height:8px;border-radius:4px;background:var(--line);max-width:420px;margin:12px auto;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
+/* statistika */
+.stats{padding-top:24px;display:grid;gap:36px}
+.lead{max-width:72ch;color:var(--mut);margin:8px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:var(--panel);border-radius:14px;padding:14px 16px}
+.tile b{display:block;font:600 clamp(28px,3vw,36px)/1.1 Barlow,sans-serif}
+.tile span{color:var(--mut);font-size:14px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:28px}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card)}
+.card p.c{color:var(--mut);margin:-4px 0 12px;font-size:15px}
+.fig{position:relative;min-height:300px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig.tall{min-height:460px}
+.lgd{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-bottom:6px}
+.lgd i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.ctip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 6px 20px #0002;white-space:nowrap;z-index:5;display:none}
+.hb{display:grid;gap:6px}
+.hr{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.hr .tr{display:flex;align-items:center;gap:8px}.hr .tr i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--s1)}
+.hr .tr span{font-variant-numeric:tabular-nums;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:14px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}.tscroll{max-height:420px;overflow:auto}
+.src{color:var(--mut);font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.hr{grid-template-columns:minmax(0,1fr)}.big{font-size:28px}}
+@media(prefers-reduced-motion:no-preference){.jc{transition:box-shadow .15s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <div>
+      <h1><svg class="sign" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="8" fill="#ffb81c"/><rect x="9" y="10" width="26" height="22" rx="4" fill="#0f3f8c"/><rect x="12" y="13" width="20" height="8" rx="1.5" fill="#fff"/><circle cx="15" cy="27" r="2" fill="#fff"/><circle cx="29" cy="27" r="2" fill="#fff"/><rect x="12" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/><rect x="28" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/></svg>Pa Latviju ar autobusu</h1>
+      <p class="sub">Brauciena plānotājs ar pārsēšanos starppilsētu un vietējās nozīmes reisos — arī uz vietām, kur autobuss pienāk reizi nedēļā.</p>
+    </div>
+    <p class="sub" id="feedinfo"></p>
+  </div>
+  <nav aria-label="Sadaļas">
+    <a href="#planotajs" data-v="plan">Plānot braucienu</a>
+    <a href="#sasniedzams" data-v="reach">Kur var aizbraukt</a>
+    <a href="#statistika" data-v="stats">Statistika</a>
+  </nav>
+</header>
+<main>
+  <div id="loading" class="loading"><p id="ltext">Ielādē kustības sarakstu…</p><div class="bar"><i id="lbar"></i></div></div>
+
+  <div class="split" id="appview" hidden>
+    <section>
+      <form class="panel f" id="planform" autocomplete="off">
+        <div class="od">
+          <div class="ac"><label for="from">No</label><input id="from" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul></div>
+          <span></span>
+        </div>
+        <div class="od" id="torow">
+          <div class="ac"><label for="to">Uz</label><input id="to" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
+          <button type="button" class="btn ghost swap" id="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button>
+        </div>
+        <div class="two">
+          <div><label for="date">Datums</label><input type="date" id="date"></div>
+          <div><label for="time">Izbraukt pēc</label><input type="time" id="time" step="300"></div>
+        </div>
+        <div class="two" id="reachrow" hidden>
+          <div><label for="hrs">Brauciena laiks līdz</label><select id="hrs"><option value="1">1 stundai</option><option value="2">2 stundām</option><option value="3" selected>3 stundām</option><option value="5">5 stundām</option><option value="8">8 stundām</option><option value="14">14 stundām</option></select></div>
+          <div></div>
+        </div>
+        <details class="more"><summary>Pārsēšanās iestatījumi</summary>
+          <div class="two" style="margin-top:8px">
+            <div><label for="walk">Kājām starp pieturām</label><select id="walk"><option value="150">līdz 150 m</option><option value="500" selected>līdz 500 m</option><option value="1000">līdz 1 km</option><option value="2000">līdz 2 km</option></select></div>
+            <div><label for="chg">Laiks pārsēšanai</label><select id="chg"><option value="2">vismaz 2 min</option><option value="5" selected>vismaz 5 min</option><option value="10">vismaz 10 min</option><option value="20">vismaz 20 min</option></select></div>
+          </div>
+        </details>
+        <button class="btn" id="go" type="submit">Meklēt braucienu</button>
+      </form>
+      <div id="out" aria-live="polite"></div>
+    </section>
+    <div class="mapwrap" id="mapwrap">
+      <canvas id="map" aria-label="Latvijas autobusu pieturu karte"></canvas>
+      <div class="mtools"><button id="zin" aria-label="Pietuvināt">+</button><button id="zout" aria-label="Attālināt">−</button><button id="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
+      <div class="mtip" id="mtip" hidden></div>
+      <div class="pop" id="pop" hidden></div>
+      <div class="mleg" id="mleg" hidden></div>
+    </div>
+  </div>
+
+  <div class="stats" id="statsview" hidden></div>
+</main>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

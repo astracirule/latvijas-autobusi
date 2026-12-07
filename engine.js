@@ -1,0 +1,225 @@
+/* Maršrutēšanas dzinējs: Connection Scan Algorithm (CSA) virs GTFS datiem.
+   makeEngine(network) -> { plan, reach, decode helpers }.  Laiki minūtēs no izvēlētās dienas pusnakts. */
+function makeEngine(N) {
+  const INF = 0x3fffffff;
+  const nS = N.stops.name.length;
+  const lat = Float64Array.from(N.stops.lat, v => v / 1e5);
+  const lon = Float64Array.from(N.stops.lon, v => v / 1e5);
+  const placeOf = Int32Array.from(N.stops.place);
+  const wk = Int32Array.from(N.stops.wk);
+  const placeWk = new Int32Array(N.places.length);
+  for (let i = 0; i < nS; i++) placeWk[placeOf[i]] += wk[i];
+
+  const masks = N.masks.map(h => {
+    const b = new Uint8Array(N.days);
+    for (let i = 0; i < N.days; i++) {
+      const ci = h.length - 1 - (i >> 2);
+      if (ci < 0) break;
+      b[i] = (parseInt(h[ci], 16) >> (i & 3)) & 1;
+    }
+    return b;
+  });
+
+  const trips = N.trips.map(([r, m, d0, s, dl, dw]) => {
+    const n = s.length, dep = new Int32Array(n), arr = new Int32Array(n);
+    dep[0] = arr[0] = d0;
+    for (let k = 1; k < n; k++) { dep[k] = dep[k - 1] + dl[k - 1]; arr[k] = dep[k]; }
+    if (dw) for (let j = 0; j < dw.length; j += 2) arr[dw[j]] = dep[dw[j]] - dw[j + 1];
+    return { r, m, s: Int32Array.from(s), dep, arr };
+  });
+  const nT = trips.length;
+
+  // attālums metros (pietiekami precīzs Latvijas mērogā)
+  const KX = 111320 * Math.cos(56.9 * Math.PI / 180), KY = 110570;
+  const dist = (a, b) => Math.hypot((lon[a] - lon[b]) * KX, (lat[a] - lat[b]) * KY);
+
+  // ---------- kājāmgājēju savienojumi ----------
+  const footCache = new Map();
+  function foot(radius) {
+    if (footCache.has(radius)) return footCache.get(radius);
+    const cell = radius / KY, cellx = radius / KX, grid = new Map();
+    const key = (gx, gy) => gx * 100000 + gy;
+    for (let i = 0; i < nS; i++) {
+      const k = key(Math.floor(lon[i] / cellx), Math.floor(lat[i] / cell));
+      (grid.get(k) || grid.set(k, []).get(k)).push(i);
+    }
+    const start = new Int32Array(nS + 1), to = [], w = [], dm = [];
+    for (let i = 0; i < nS; i++) {
+      start[i] = to.length;
+      const gx = Math.floor(lon[i] / cellx), gy = Math.floor(lat[i] / cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const c = grid.get(key(gx + dx, gy + dy));
+        if (!c) continue;
+        for (const j of c) {
+          if (j === i) continue;
+          const d = dist(i, j);
+          if (d <= radius) { to.push(j); dm.push(Math.round(d)); w.push(Math.max(1, Math.ceil(d * 1.25 / 75))); }
+        }
+      }
+    }
+    start[nS] = to.length;
+    const F = { start, to: Int32Array.from(to), w: Int32Array.from(w), dm: Int32Array.from(dm) };
+    footCache.set(radius, F);
+    return F;
+  }
+
+  // ---------- savienojumi (connections) vienai dienai: iepriekšējās, šīs un nākamās dienas reisi ----------
+  const connCache = new Map();
+  function conns(day) {
+    if (connCache.has(day)) return connCache.get(day);
+    let n = 0;
+    const offs = [-1, 0, 1];
+    for (const o of offs) {
+      const dd = day + o;
+      if (dd < 0 || dd >= N.days) continue;
+      for (let t = 0; t < nT; t++) if (masks[trips[t].m][dd]) {
+        const T = trips[t], add = o * 1440;
+        for (let k = 0; k < T.s.length - 1; k++) if (T.dep[k] + add >= 0) n++;
+      }
+    }
+    const dep = new Int32Array(n), arr = new Int32Array(n), from = new Int32Array(n), to = new Int32Array(n),
+      inst = new Int32Array(n), kk = new Int16Array(n);
+    let i = 0;
+    for (const o of offs) {
+      const dd = day + o;
+      if (dd < 0 || dd >= N.days) continue;
+      for (let t = 0; t < nT; t++) if (masks[trips[t].m][dd]) {
+        const T = trips[t], add = o * 1440;
+        for (let k = 0; k < T.s.length - 1; k++) {
+          if (T.dep[k] + add < 0) continue;
+          dep[i] = T.dep[k] + add; arr[i] = T.arr[k + 1] + add; from[i] = T.s[k]; to[i] = T.s[k + 1];
+          inst[i] = t * 3 + o + 1; kk[i] = k; i++;
+        }
+      }
+    }
+    const idx = new Int32Array(n);
+    for (let j = 0; j < n; j++) idx[j] = j;
+    idx.sort((a, b) => dep[a] - dep[b] || arr[a] - arr[b]);
+    const C = { n, dep: new Int32Array(n), arr: new Int32Array(n), from: new Int32Array(n), to: new Int32Array(n), inst: new Int32Array(n), k: new Int16Array(n) };
+    for (let j = 0; j < n; j++) {
+      const s = idx[j];
+      C.dep[j] = dep[s]; C.arr[j] = arr[s]; C.from[j] = from[s]; C.to[j] = to[s]; C.inst[j] = inst[s]; C.k[j] = kk[s];
+    }
+    if (connCache.size > 3) connCache.delete(connCache.keys().next().value);
+    connCache.set(day, C);
+    return C;
+  }
+
+  const S = new Int32Array(nS), B = new Int32Array(nS), inC = new Int32Array(nS), inE = new Int32Array(nS),
+    inF = new Int32Array(nS), isT = new Uint8Array(nS);
+  let Tbuf = new Int32Array(nT * 3);
+
+  // Galvenais skenēšanas solis. origins/targets: pieturu indeksu masīvi.
+  function scan({ day, t0, origins, targets = [], maxT = INF, minChange = 5, radius = 500 }) {
+    const C = conns(day), F = foot(radius);
+    S.fill(INF); B.fill(INF); inC.fill(-1); inE.fill(-1); inF.fill(-1); isT.fill(0); Tbuf.fill(-1);
+    for (const t of targets) isT[t] = 1;
+    let best = INF;
+    const relaxFoot = (s, a) => {
+      for (let j = F.start[s]; j < F.start[s + 1]; j++) {
+        const q = F.to[j], t = a + F.w[j];
+        if (t < S[q]) {
+          S[q] = t; B[q] = a + Math.max(F.w[j], minChange); inC[q] = -1; inF[q] = s;
+          if (isT[q] && t < best) best = t;
+        }
+      }
+    };
+    for (const o of origins) { S[o] = t0; B[o] = t0; inF[o] = -2; if (isT[o]) best = t0; }
+    for (const o of origins) relaxFoot(o, t0);
+    let lo = 0, hi = C.n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (C.dep[m] < t0) lo = m + 1; else hi = m; }
+    for (let i = lo; i < C.n; i++) {
+      const d = C.dep[i];
+      if (d >= best || d > maxT) break;
+      const ti = C.inst[i];
+      if (Tbuf[ti] < 0) { if (B[C.from[i]] <= d) Tbuf[ti] = i; else continue; }
+      const a = C.arr[i], q = C.to[i];
+      if (a < S[q] && a <= maxT) {
+        S[q] = a; B[q] = a + minChange; inC[q] = i; inE[q] = Tbuf[ti]; inF[q] = -1;
+        if (isT[q] && a < best) best = a;
+        relaxFoot(q, a);
+      }
+    }
+    return { C, F, best };
+  }
+
+  function extract(C, F, target) {
+    const legs = [];
+    let s = target, g = 0;
+    while (inF[s] !== -2 && g++ < 80) {
+      if (inF[s] >= 0) {
+        const p = inF[s];
+        let m = 0, w = 0;
+        for (let j = F.start[p]; j < F.start[p + 1]; j++) if (F.to[j] === s) { m = F.dm[j]; w = F.w[j]; break; }
+        legs.push({ type: 'walk', from: p, to: s, m, w, arr: S[s] });
+        s = p;
+      } else if (inC[s] >= 0) {
+        const c = inC[s], e = inE[s], inst = C.inst[c];
+        const t = (inst / 3) | 0, off = (inst % 3) - 1;
+        legs.push({ type: 'ride', trip: t, off, k1: C.k[e], k2: C.k[c] + 1, from: C.from[e], to: s, dep: C.dep[e], arr: C.arr[c] });
+        s = C.from[e];
+      } else return null;
+    }
+    legs.reverse();
+    if (!legs.length) return null;
+    // kājāmgājiena laiki: iziet tieši tik agri, lai paspētu uz nākamo reisu
+    for (let i = 0; i < legs.length; i++) {
+      const L = legs[i];
+      if (L.type !== 'walk') continue;
+      if (i > 0) { L.dep = legs[i - 1].arr; L.arr = L.dep + L.w; }
+      else if (legs[1]) { L.arr = legs[1].dep; L.dep = L.arr - L.w; }
+      else { L.dep = L.arr - L.w; }
+    }
+    const rides = legs.filter(l => l.type === 'ride');
+    return { legs, dep: legs[0].dep, arr: legs[legs.length - 1].arr, transfers: Math.max(0, rides.length - 1), rides: rides.length };
+  }
+
+  function bestTarget(targets) {
+    let b = -1;
+    for (const t of targets) if (S[t] < INF && (b < 0 || S[t] < S[b])) b = t;
+    return b;
+  }
+
+  // Līdz `count` brauciena variantiem, sākot no t0; atmet dominētos (vēlāk ierodas un agrāk izbrauc).
+  function plan(q, count = 5) {
+    let t = q.t0, out = [];
+    for (let n = 0; n < count + 4 && out.length < count; n++) {
+      const { C, F, best } = scan({ ...q, t0: t });
+      if (best >= INF) break;
+      const tg = bestTarget(q.targets);
+      const j = extract(C, F, tg);
+      if (!j || !j.rides) break;
+      out = out.filter(o => !(o.arr >= j.arr && o.dep <= j.dep));
+      if (!out.some(o => o.dep === j.dep && o.arr === j.arr)) out.push(j);
+      t = j.dep + 1;
+    }
+    return out.sort((a, b) => a.dep - b.dep);
+  }
+
+  // Sasniedzamība: agrākais ierašanās laiks katrā pieturā līdz maxT.
+  function reach(q) {
+    scan(q);
+    return { S: Int32Array.from(S), journeyTo: target => { const { C, F } = scan({ ...q, targets: [target] }); return extract(C, F, target); } };
+  }
+
+  // Kurās dienās (no `day`) caur vietas pieturām kursē reisi
+  let stopTrips = null;
+  function serviceDays(stopsList, day, n = 14) {
+    if (!stopTrips) {
+      stopTrips = Array.from({ length: nS }, () => []);
+      trips.forEach((T, t) => { for (const s of T.s) stopTrips[s].push(t); });
+    }
+    const set = new Set();
+    for (const s of stopsList) for (const t of stopTrips[s]) set.add(t);
+    const res = [];
+    for (let d = day; d < Math.min(N.days, day + n); d++) {
+      let c = 0;
+      for (const t of set) if (masks[trips[t].m][d]) c++;
+      res.push({ day: d, trips: c });
+    }
+    return res;
+  }
+
+  return { INF, nS, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
+}
+if (typeof module !== 'undefined') module.exports = { makeEngine };

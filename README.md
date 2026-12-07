@@ -1,0 +1,42 @@
+# Pa Latviju ar autobusu
+
+Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem,
+balstoties uz data.gov.lv datu kopu
+[Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS).
+
+## Sadaļas
+- **Plānot braucienu**: līdz 5 variantiem ar pārsēšanos un kājām ejamiem posmiem starp tuvām pieturām.
+  Ja konkrētajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām uz galamērķi kursē autobuss.
+- **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
+- **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
+  noslogotākās un grūti sasniedzamās vietas.
+
+Maršrutēšana (Connection Scan Algorithm, [engine.js](engine.js)) notiek pārlūkā. Serveris nav vajadzīgs.
+
+## Palaišana
+```
+python -m http.server 8765
+```
+un atver http://localhost:8765/ (lapu nevar atvērt kā failu, jo tā ielādē `data/*.json` ar `fetch`).
+
+## Datu atjaunošana
+Datu kopa tiek atjaunota katru dienu. Svaigus datus lejupielādē un pārveido ar:
+```
+python build_data.py --download
+```
+Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data/network.json` un `data/stats.json`.
+
+## Publicēšana GitHub Pages
+1. GitHub izveido jaunu publisku repozitoriju (piem. `latvijas-autobusi`), bez README.
+2. Šajā mapē:
+   ```
+   git commit -m "Pa Latviju ar autobusu"
+   git remote add origin https://github.com/<lietotājs>/latvijas-autobusi.git
+   git push -u origin main
+   ```
+3. Repozitorijā **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+4. **Actions** cilnē palaiž „Atjaunot datus un publicēt” (vai pagaida nākamo push).
+   Lapa būs adresē `https://<lietotājs>.github.io/latvijas-autobusi/`.
+
+Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC lejupielādē svaigus
+datus no data.gov.lv, pārbūvē `data/*.json` un publicē lapu no jauna.
