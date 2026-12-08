@@ -190,8 +190,13 @@ function makeEngine(N) {
       const { C, F, best } = scan({ ...q, t0: t });
       if (best >= INF) break;
       const tg = bestTarget(q.targets);
-      const j = extract(C, F, tg);
+      let j = extract(C, F, tg);
       if (!j || !j.rides) break;
+      // vēlākā izbraukšana ar to pašu ierašanos — citādi mēģinājumi aiziet uz dominētiem variantiem (05:30, 09:30, 10:00 → visi 14:52)
+      const r = scanArr({ ...q, tA: j.arr });
+      let o = -1;
+      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] > Dd[o])) o = x;
+      if (o >= 0 && Dd[o] > j.dep) { const j2 = extractArr(r.C, r.F, o); if (j2 && j2.rides && j2.arr <= j.arr && j2.dep > j.dep) j = j2; }
       out = out.filter(o => !(o.arr >= j.arr && o.dep <= j.dep));
       if (!out.some(o => o.dep === j.dep && o.arr === j.arr)) out.push(j);
       t = j.dep + 1;

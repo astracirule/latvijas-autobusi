@@ -22,14 +22,14 @@ function hm(m) {
 const dur = m => (m >= 60 ? `${Math.floor(m / 60)} h ` : '') + (m % 60 || m < 60 ? `${m % 60} min` : '');
 const eur = c => NF({ style: 'currency', currency: 'EUR' }).format(c / 100);
 function jPrice(j) {
-  let sum = 0, unknown = 0;
-  for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); c == null ? unknown++ : sum += c; }
-  return { sum, unknown };
+  let sum = 0, unknown = 0; const names = [];
+  for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); if (c == null) { unknown++; names.push(N.routes[E.trips[L.trip].r][0]); } else sum += c; }
+  return { sum, unknown, names };
 }
 function priceText(p) {
   if (!E.hasFares()) return t('priceLoading');
   if (p.unknown && !p.sum) return t('priceNA');
-  return (p.unknown ? t('atLeast') : '') + eur(p.sum);
+  return eur(p.sum) + (p.unknown ? `<small>${t('plusTicket', p.names.map(esc).join(', '))}</small>` : '');
 }
 const dayDate = d => new Date(START.getFullYear(), START.getMonth(), START.getDate() + d);
 const dLabel = d => { const x = dayDate(d); return t('dLabel', t('WD')[x.getDay()], x.getDate(), t('MON')[x.getMonth()]); };
@@ -163,11 +163,17 @@ function renderPlan() {
   const noteHTML = (lastPlan.notes || []).map(n => `<p class="msg">${n}</p>`).join('');
   if (!js.length) {
     const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips);
-    const nk = q.mode === 'arr' ? 'noConnArr' : 'noConn';
-    status(t(nk, A.n, B.n, hm(q.t0), dLabel(q.day)));
-    out.innerHTML = noteHTML + `<p class="msg">${t(nk, esc(A.n), esc(B.n), hm(q.t0), dLabel(q.day))}</p>
-      ${sd.length ? `<div class="panel"><h2 class="h3">${t('whenRuns', esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${x.trips}</button>`).join('')}</div></div>`
+    const arrM = q.mode === 'arr', msg = (a, b) => arrM ? t('noConnArr', a, b, hm(q.tA), dLabel(q.day), q.day > 0) : t('noConn', a, b, hm(q.t0), dLabel(q.day));
+    // "ierasties līdz": piedāvā agrāko iespējamo ierašanos pēc norādītā laika
+    const nx = arrM ? E.plan({ ...q, t0: q.tA, origins: A.s, targets: B.s }, 1)[0] : null;
+    const nxDay = nx ? q.day + Math.floor(nx.arr / 1440) : 0, nxOk = nx && nxDay < N.days;
+    const sug = nxOk ? t('earliestArr', hm(nx.arr % 1440), dLabel(nxDay)) : '';
+    status(`${t('noConnTitle')}. ${msg(A.n, B.n)} ${sug}`);
+    out.innerHTML = noteHTML + `<div class="panel callout" role="group" aria-labelledby="nct"><p class="ct" id="nct">${t('noConnTitle')}</p><p class="meta">${msg(esc(A.n), esc(B.n))}</p>
+      ${nxOk ? `<p>${sug}</p><button type="button" class="btn sm" id="nxgo">${t('showThis')}</button>` : ''}</div>
+      ${sd.length ? `<div class="panel" style="margin-top:14px"><h2 class="h3">${t('whenRuns', esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${t('tripsN', x.trips)}</button>`).join('')}</div></div>`
       : `<p class="msg">${t('noneIn14')}</p>`}`;
+    if (nxOk) $('#nxgo').onclick = () => { const m = nx.arr % 1440; $('#date').value = isoLocal(dayDate(nxDay)); $('#time').value = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; lastPlan = null; runPlan(); $('#out .jbtn')?.focus(); };
     out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = q.mode === 'arr' ? '23:55' : '00:00'; runPlan(); });
     drawMap(); return;
   }
@@ -177,7 +183,7 @@ function renderPlan() {
     const pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
     const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
     return `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
-      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.dep < 0 ? ` · <b class="dayn">${t('depPrev')}</b>` : ''}${j.arr >= 1440 ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}</span><span class="fare">${priceText(pr)}${cheap ? ` <span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.dep < 0 ? ` · <b class="dayn">${t('depPrev')}</b>` : ''}${j.arr >= 1440 ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}</span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}</span></button>
       <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div></div></li></ol>
@@ -322,8 +328,11 @@ function drawMap() {
       ctx.beginPath(); ctx.arc(x, y, t === 'x' ? 6 : 8, 0, 7);
       ctx.fillStyle = t === 'x' ? col.card : col.acc; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = t === 'x' ? col.route : col.bg; ctx.stroke();
-      label(N.stops.name[s], x + 12, y + 4, { size: 14 });
-      boxes.push([x - 10, y - 14, x + 16 + N.stops.name[s].length * 7.5, y + 10]);
+      const nm = N.stops.name[s]; ctx.font = '600 14px Barlow, system-ui, sans-serif';
+      const tw = ctx.measureText(nm).width, left = x + 12 + tw > W - 8;
+      ctx.textAlign = left ? 'right' : 'left';
+      label(nm, left ? x - 12 : x + 12, y + 4, { size: 14 });
+      boxes.push(left ? [x - 16 - tw, y - 14, x + 10, y + 10] : [x - 10, y - 14, x + 16 + tw, y + 10]);
     }
   }
   // pilsētu nosaukumi
@@ -333,6 +342,7 @@ function drawMap() {
     if (tier === 2 && view.sc < 1.6) continue;
     const x = px((lo - 24.1) * KX), y = py(-(la - 56.9) * KY);
     const w = n.length * 7 + 8, b = [x - w / 2, y - 16, x + w / 2, y + 2];
+    if (b[0] < 4 || b[2] > W - 4 || b[1] < 2 || b[3] > H - 2 || (b[2] > W - 64 && b[1] < 150)) continue;
     if (boxes.some(o => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]))) continue;
     boxes.push(b); label(n, x, y - 4, { color: col.mut, w: 500, size: 13 });
   }
@@ -544,7 +554,15 @@ function renderStats() {
   const sunPct = Math.round(tot('Svētdiena') / tot('Darbadiena') * 100);
   const peak = hrs.Darbadiena.indexOf(Math.max(...hrs.Darbadiena));
   const pd = s.per_day.slice(1), d0 = 1;
-  const minI = pd.indexOf(Math.min(...pd));
+  // svētku dienas pret parastu tās pašas nedēļas dienu (mediāna ±3 nedēļās, bez svētkiem)
+  const hol = Object.keys(s.holidays).map(Number).filter(i => i >= d0).sort((a, b) => a - b).map(i => {
+    const base = [];
+    for (let k = -3; k <= 3; k++) { const x = i + 7 * k; if (k && x >= d0 && x < s.days && !s.holidays[x]) base.push(s.per_day[x]); }
+    base.sort((a, b) => a - b);
+    const med = base.length ? (base.length % 2 ? base[base.length >> 1] : (base[base.length / 2 - 1] + base[base.length / 2]) / 2) : 0;
+    return { i, n: s.per_day[i], pct: med ? Math.round(s.per_day[i] / med * 100) : null, name: t('holidays')[s.holidays[i]] || s.holidays[i] };
+  }).filter(h => h.pct != null);
+  const hMin = hol.reduce((a, h) => (!a || h.pct < a.pct ? h : a), null);
   const rareN = s.dist[0].n + s.dist[1].n + s.dist[2].n;
   const fares = s.fares.filter(f => f.km >= 5 && f.eur > 0), med = fares.reduce((a, f) => a + f.km * f.eur, 0) / fares.reduce((a, f) => a + f.km * f.km, 0);
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
@@ -566,9 +584,9 @@ function renderStats() {
       <div class="lgd"><span><i style="background:var(--s1)"></i>${DT.Darbadiena}</span><span><i style="background:var(--s2)"></i>${DT.Sestdiena}</span><span><i style="background:var(--s3)"></i>${DT.Svētdiena}</span></div>
       <div class="fig" id="fh"><svg></svg><div class="ctip"></div></div>
       <details class="more"><summary>${t('tableLbl')}</summary><div class="scroll"><table><thead><tr><th>${t('thHour')}</th>${H.map(k => `<th class="n">${DT[k]}</th>`).join('')}</tr></thead><tbody>${hrs.Darbadiena.map((_, h) => `<tr><td>${h}:00</td>${H.map(k => `<td class="n">${num(hrs[k][h])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></div>
-    <div class="card"><h3>${t('dTitle')}</h3><p class="c">${t('dDesc', dLabel(d0), dLabel(s.days - 1), dLabel(minI + d0), num(pd[minI]))}</p>
-      <div class="fig" id="fd"><svg></svg><div class="ctip"></div></div>
-      <details class="more"><summary>${t('tableLbl')}</summary><div class="tscroll"><table><thead><tr><th>${t('lDate')}</th><th class="n">${t('tripsSeries')}</th><th>${t('thHoliday')}</th></tr></thead><tbody>${pd.map((n, i) => `<tr><td>${dLabel(i + d0)}</td><td class="n">${num(n)}</td><td>${s.holidays[i + d0] ? esc(t('holidays')[s.holidays[i + d0]] || s.holidays[i + d0]) : ''}</td></tr>`).join('')}</tbody></table></div></details></div>
+    <div class="card"><h3>${t('dTitle', hMin ? hMin.pct : 100)}</h3>${hMin ? `<p class="c">${t('dDesc', esc(hMin.name), dLabel(hMin.i), num(hMin.n), hMin.pct)}</p>` : ''}
+      <div class="hb hol" role="list">${hol.map(h => `<div class="hr" role="listitem"><span>${t('hDay', esc(h.name), dLabel(h.i))}</span><span class="tr"><i style="width:${Math.min(100, h.pct)}%"></i><span>${t('hBar', h.pct, num(h.n))}</span></span></div>`).join('')}</div>
+      <details class="more" style="margin-top:12px"><summary>${t('dTable')}</summary><div class="tscroll"><table><thead><tr><th>${t('lDate')}</th><th class="n">${t('tripsSeries')}</th><th>${t('thHoliday')}</th></tr></thead><tbody>${pd.map((n, i) => `<tr><td>${dLabel(i + d0)}</td><td class="n">${num(n)}</td><td>${s.holidays[i + d0] ? esc(t('holidays')[s.holidays[i + d0]] || s.holidays[i + d0]) : ''}</td></tr>`).join('')}</tbody></table></div></details></div>
   </div>
   <div class="card"><h3>${t('aTitle', esc(top.name))}</h3><p class="c">${t('aDesc')}</p>
     <div class="hb">${ag.map(a => `<div class="hr"><span>${esc(a.name)}</span><span class="tr"><i style="width:${(a.trips / agMax * 100).toFixed(1)}%"></i><span>${num(a.trips)}</span></span></div>`).join('')}</div>
@@ -596,10 +614,6 @@ function renderStats() {
 
   lineChart($('#fh'), { n: 24, series: H.map((k, i) => ({ name: DT[k], c: `--s${i + 1}`, vals: hrs[k] })),
     xTick: (i, sm) => i % (sm ? 6 : 3) === 0 ? `${i}:00` : '', xTip: i => `${i}:00–${i}:59` });
-  lineChart($('#fd'), { n: pd.length, series: [{ name: t('tripsSeries'), c: '--s1', vals: pd }],
-    xTick: (i, sm) => { const x = dayDate(i + d0); return x.getDate() === 1 && (!sm || x.getMonth() % 2 === 0) ? t('MON')[x.getMonth()] : ''; },
-    xTip: i => dLabel(i + d0) + (s.holidays[i + d0] ? ' · ' + (t('holidays')[s.holidays[i + d0]] || s.holidays[i + d0]) : ''),
-    marks: Object.keys(s.holidays).map(Number).filter(i => i >= d0).map(i => ({ i: i - d0 })) });
   // izkliedes stabiņi
   const fd = $('#fdist'), dsvg = fd.querySelector('svg'), dt = fd.querySelector('.ctip');
   const dd = s.dist.map(x => ({ l: x.label.startsWith('0') ? '0' : x.label.replace('vairāk par ', '>'), n: x.n }));

@@ -98,7 +98,7 @@ def main():
     days = [start + dt.timedelta(days=i) for i in range(ndays)]
     wd = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
-    def active(sid):
+    def raw_active(sid):
         bits = [False] * ndays
         c = cal.get(sid)
         if c:
@@ -109,6 +109,20 @@ def main():
             i = (d - start).days
             if 0 <= i < ndays:
                 bits[i] = t == "1"
+        return bits
+
+    # Pirmās dienas pirms datu kopas faktiskā sākuma (piem., vakardiena, kad jaunais fails sākas šodien) ir gandrīz tukšas.
+    # Tām ņem to pašu nedēļas dienu no nākamās nedēļas, lai "ierasties līdz" atrastu arī iepriekšējās dienas vakara reisus.
+    raw = {sid: raw_active(sid) for sid in set(cal) | set(exc)}
+    cnt = [sum(b[i] for b in raw.values()) for i in range(ndays)]
+    fill_before = 0
+    while fill_before < min(7, ndays - 7) and cnt[fill_before] < 0.2 * max(cnt[fill_before:fill_before + 14]):
+        fill_before += 1
+
+    def active(sid):
+        bits = list(raw[sid]) if sid in raw else [False] * ndays
+        for i in range(fill_before):
+            bits[i] = bits[i + 7]
         return bits
 
     # ---------- maršruti, pārvadātāji ----------
@@ -375,6 +389,8 @@ def main():
         json.dump(fares_json, f, separators=(",", ":"))
     with open(os.path.join(a.out, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
+    if fill_before:
+        print(f"  pirmās {fill_before} dienas (pirms datu sākuma) aizpildītas ar nākamās nedēļas sarakstu")
     print(f"  pieturas {len(used)}, vietas {len(places)}, maršruti {len(rlist)}, kalendāri {len(masks)}, "
           f"tipiskā nedēļa {wk}, cenas {len(fares)}", file=sys.stderr)
 
