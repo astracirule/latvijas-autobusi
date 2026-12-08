@@ -63,7 +63,7 @@ function makeEngine(N) {
     return F;
   }
 
-  // ---------- savienojumi (connections) vienai dienai: iepriekšējās, šīs un nākamās dienas reisi ----------
+  // ---------- savienojumi (connections) vienai dienai: iepriekšējās (negatīvi laiki — vajadzīgi "ierasties līdz"), šīs un nākamās dienas reisi ----------
   const connCache = new Map();
   function conns(day) {
     if (connCache.has(day)) return connCache.get(day);
@@ -74,7 +74,7 @@ function makeEngine(N) {
       if (dd < 0 || dd >= N.days) continue;
       for (let t = 0; t < nT; t++) if (masks[trips[t].m][dd]) {
         const T = trips[t], add = o * 1440;
-        for (let k = 0; k < T.s.length - 1; k++) if (T.dep[k] + add >= 0) n++;
+        n += T.s.length - 1;
       }
     }
     const dep = new Int32Array(n), arr = new Int32Array(n), from = new Int32Array(n), to = new Int32Array(n),
@@ -86,7 +86,6 @@ function makeEngine(N) {
       for (let t = 0; t < nT; t++) if (masks[trips[t].m][dd]) {
         const T = trips[t], add = o * 1440;
         for (let k = 0; k < T.s.length - 1; k++) {
-          if (T.dep[k] + add < 0) continue;
           dep[i] = T.dep[k] + add; arr[i] = T.arr[k + 1] + add; from[i] = T.s[k]; to[i] = T.s[k + 1];
           inst[i] = t * 3 + o + 1; kk[i] = k; i++;
         }
@@ -161,8 +160,12 @@ function makeEngine(N) {
       } else return null;
     }
     legs.reverse();
+    return finalize(legs);
+  }
+
+  // kājāmgājiena laiki: iziet tieši tik agri, lai paspētu uz nākamo reisu; kopsavilkums
+  function finalize(legs) {
     if (!legs.length) return null;
-    // kājāmgājiena laiki: iziet tieši tik agri, lai paspētu uz nākamo reisu
     for (let i = 0; i < legs.length; i++) {
       const L = legs[i];
       if (L.type !== 'walk') continue;
@@ -192,6 +195,89 @@ function makeEngine(N) {
       out = out.filter(o => !(o.arr >= j.arr && o.dep <= j.dep));
       if (!out.some(o => o.dep === j.dep && o.arr === j.arr)) out.push(j);
       t = j.dep + 1;
+    }
+    return out.sort((a, b) => a.dep - b.dep);
+  }
+
+  // ---------- "Ierasties līdz": apgrieztais CSA — vēlākā izbraukšana, lai ierastos līdz tA ----------
+  const Dd = new Int32Array(nS), Aa = new Int32Array(nS), pDc = new Int32Array(nS), pDe = new Int32Array(nS), pDf = new Int32Array(nS),
+    pAc = new Int32Array(nS), pAe = new Int32Array(nS), pAf = new Int32Array(nS), isO = new Uint8Array(nS),
+    Bd = new Int32Array(nS), pBc = new Int32Array(nS), pBe = new Int32Array(nS);
+  function byArr(C) {
+    if (C.byArr) return C.byArr;
+    const idx = new Int32Array(C.n);
+    for (let j = 0; j < C.n; j++) idx[j] = j;
+    idx.sort((a, b) => C.arr[b] - C.arr[a] || C.dep[b] - C.dep[a]);
+    return (C.byArr = idx);
+  }
+  // Dd[s] — vēlākais laiks, kad var izbraukt/iziet no s, sākot braucienu tur; Aa[s] — vēlākā ierašanās s ar autobusu, lai turpinātu (ar pārsēšanās laiku)
+  function scanArr({ day, tA, origins, targets, minChange = 5, radius = 500 }) {
+    const C = conns(day), F = foot(radius), O = byArr(C), NEG = -INF;
+    Dd.fill(NEG); Aa.fill(NEG); Bd.fill(NEG); pBc.fill(-1); pBe.fill(-1); pDc.fill(-1); pDe.fill(-1); pDf.fill(-1); pAc.fill(-1); pAe.fill(-1); pAf.fill(-1);
+    isO.fill(0); isT.fill(0); Tbuf.fill(-1);
+    for (const o of origins) isO[o] = 1;
+    let best = NEG;
+    for (const t of targets) { isT[t] = 1; Dd[t] = tA; Aa[t] = tA; if (isO[t]) best = tA; }
+    for (const t of targets) for (let j = F.start[t]; j < F.start[t + 1]; j++) {
+      const q = F.to[j], v = tA - F.w[j];
+      if (v > Dd[q]) { Dd[q] = v; pDf[q] = t; pDc[q] = -1; if (isO[q] && v > best) best = v; }
+      if (v > Aa[q]) { Aa[q] = v; pAf[q] = t; pAc[q] = -1; }
+    }
+    let lo = 0, hi = C.n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (C.arr[O[m]] > tA) lo = m + 1; else hi = m; }
+    for (let j = lo; j < C.n; j++) {
+      const c = O[j];
+      if (C.arr[c] <= best) break;
+      const ti = C.inst[c];
+      if (Tbuf[ti] < 0) { if (C.arr[c] <= Aa[C.to[c]]) Tbuf[ti] = c; else continue; }
+      const d = C.dep[c], s = C.from[c], e = Tbuf[ti];
+      if (d > Dd[s]) { Dd[s] = d; pDc[s] = c; pDe[s] = e; pDf[s] = -1; if (isO[s] && d > best) best = d; }
+      if (d > Bd[s]) { Bd[s] = d; pBc[s] = c; pBe[s] = e; }
+      if (d - minChange > Aa[s]) { Aa[s] = d - minChange; pAc[s] = c; pAe[s] = e; pAf[s] = -1; }
+      for (let k = F.start[s]; k < F.start[s + 1]; k++) {
+        const q = F.to[k], w = F.w[k], vD = d - w, vA = d - Math.max(w, minChange);
+        if (vD > Dd[q]) { Dd[q] = vD; pDf[q] = s; pDc[q] = -1; if (isO[q] && vD > best) best = vD; }
+        if (vA > Aa[q]) { Aa[q] = vA; pAf[q] = s; pAc[q] = -1; }
+      }
+    }
+    return { C, F, best };
+  }
+  function extractArr(C, F, origin) {
+    const legs = [];
+    let s = origin, lvl = 'D', g = 0;
+    while (!isT[s] && g++ < 80) {
+      // B līmenis: pēc kājāmgājiena vienmēr iekāpj reisā (lai nebūtu divu kājāmgājienu pēc kārtas)
+      const c = lvl === 'D' ? pDc[s] : lvl === 'A' ? pAc[s] : pBc[s], e = lvl === 'D' ? pDe[s] : lvl === 'A' ? pAe[s] : pBe[s], f = lvl === 'D' ? pDf[s] : lvl === 'A' ? pAf[s] : -1;
+      if (f >= 0) {
+        let m = 0, w = 0;
+        for (let j = F.start[s]; j < F.start[s + 1]; j++) if (F.to[j] === f) { m = F.dm[j]; w = F.w[j]; break; }
+        legs.push({ type: 'walk', from: s, to: f, m, w, arr: 0 });
+        s = f; lvl = 'B';
+      } else if (c >= 0 && e >= 0) {
+        const inst = C.inst[c];
+        legs.push({ type: 'ride', trip: (inst / 3) | 0, off: (inst % 3) - 1, k1: C.k[c], k2: C.k[e] + 1, from: s, to: C.to[e], dep: C.dep[c], arr: C.arr[e] });
+        s = C.to[e]; lvl = 'A';
+      } else return null;
+    }
+    if (!isT[s]) return null;
+    // pēdējais kājāmgājiens bez sekojoša reisa: laiki no iepriekšējā reisa ierašanās
+    const j = finalize(legs);
+    if (j) for (let i = 0; i < legs.length; i++) if (legs[i].type === 'walk' && i === 0 && !legs[1]) { legs[i].arr = Dd[origin] + legs[i].w; legs[i].dep = Dd[origin]; }
+    return j && { ...j, dep: legs[0].dep, arr: legs[legs.length - 1].arr };
+  }
+  // Līdz `count` variantiem, kas ierodas līdz tA; katrs nākamais ierodas agrāk.
+  function planArr(q, count = 5) {
+    let t = q.tA, out = [];
+    for (let n = 0; n < count + 4 && out.length < count; n++) {
+      const { C, F, best } = scanArr({ ...q, tA: t });
+      if (best <= -INF) break;
+      let o = -1;
+      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] > Dd[o])) o = x;
+      const j = extractArr(C, F, o);
+      if (!j || !j.rides) break;
+      out = out.filter(x => !(x.arr >= j.arr && x.dep <= j.dep));
+      if (!out.some(x => x.dep === j.dep && x.arr === j.arr)) out.push(j);
+      t = j.arr - 1;
     }
     return out.sort((a, b) => a.dep - b.dep);
   }
@@ -239,6 +325,6 @@ function makeEngine(N) {
     return v === 255 ? null : FR.pal[v];
   }
 
-  return { INF, nS, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
+  return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
 }
 if (typeof module !== 'undefined') module.exports = { makeEngine };

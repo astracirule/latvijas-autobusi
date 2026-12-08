@@ -51,6 +51,12 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .f label{display:block;font-size:14px;font-weight:600;color:var(--mut);margin-bottom:4px}
 .f input,.f select{width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;padding:3px;margin:0;background:var(--panel)}
+.seg legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.f .seg label{margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;cursor:pointer;color:var(--mut);font-size:15px;position:relative}
+.seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
+.f .seg label:has(input:checked){background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:1px}
 .od{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px;align-items:end}
 .ac{position:relative}
 .sug{position:absolute;z-index:20;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;max-height:320px;overflow:auto}
@@ -79,6 +85,7 @@ details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:
 .fare{margin-left:auto;font-weight:600;font-size:18px;white-space:nowrap}
 .cheap{font-size:13px;font-weight:600;background:var(--acc);color:var(--accink);border-radius:6px;padding:1px 6px;vertical-align:2px}
 .price{color:var(--ink);white-space:nowrap}
+.dayn{font-weight:600;color:var(--ink)}
 .pl{font-size:13px;vertical-align:super;color:var(--mut);font-family:Barlow,sans-serif}
 .meta{color:var(--mut);font-size:15px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -171,9 +178,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
           <div class="ac"><label for="to" data-t="lTo">Uz</label><input id="to" aria-autocomplete="list" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
           <button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button>
         </div>
+        <fieldset class="seg" id="tmode"><legend data-t="modeLegend">Laika izvēle</legend>
+          <label><input type="radio" name="tm" value="dep" checked><span data-t="modeDep">Izbraukt pēc</span></label>
+          <label><input type="radio" name="tm" value="arr"><span data-t="modeArr">Ierasties līdz</span></label>
+        </fieldset>
         <div class="two">
           <div><label for="date" data-t="lDate">Datums</label><input type="date" id="date"></div>
-          <div><label for="time" data-t="lTime">Izbraukt pēc</label><input type="time" id="time" step="300"></div>
+          <div><label for="time" id="ltime" data-t="lTimeDep">Izbraukšanas laiks</label><input type="time" id="time" step="300"></div>
         </div>
         <div class="two" id="reachrow" hidden>
           <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>

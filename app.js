@@ -17,7 +17,7 @@ const sel = { from: null, to: null };
 
 function hm(m) {
   const d = Math.floor(m / 1440), x = ((m % 1440) + 1440) % 1440;
-  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` + (d > 0 ? `<span class="pl">+${d}</span>` : '');
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` + (d > 0 ? `<span class="pl" title="${t('nextDay', d)}">+${d}</span>` : d < 0 ? `<span class="pl" title="${t('prevDay')}">−${-d}</span>` : '');
 }
 const dur = m => (m >= 60 ? `${Math.floor(m / 60)} h ` : '') + (m % 60 || m < 60 ? `${m % 60} min` : '');
 const eur = c => NF({ style: 'currency', currency: 'EUR' }).format(c / 100);
@@ -110,10 +110,12 @@ function query() {
   const [y, m, d] = dv.split('-').map(Number);
   const day = Math.round((new Date(y, m - 1, d) - START) / 864e5);
   const [hh, mm] = tv.split(':').map(Number);
-  return { day, t0: hh * 60 + mm, minChange: +$('#chg').value, radius: +$('#walk').value };
+  return { day, mode: tmode(), t0: hh * 60 + mm, tA: hh * 60 + mm, minChange: +$('#chg').value, radius: +$('#walk').value };
 }
+const tmode = () => document.querySelector('input[name=tm]:checked')?.value === 'arr' ? 'arr' : 'dep';
+function setTimeLabel() { const l = $('#ltime'); l.dataset.t = tmode() === 'arr' ? 'lTimeArr' : 'lTimeDep'; l.textContent = t(l.dataset.t); }
 function saveForm() {
-  store.set('form', { from: sel.from && [sel.from.n, sel.from.h], to: sel.to && [sel.to.n, sel.to.h], walk: $('#walk').value, chg: $('#chg').value, hrs: $('#hrs').value });
+  store.set('form', { from: sel.from && [sel.from.n, sel.from.h], to: sel.to && [sel.to.n, sel.to.h], walk: $('#walk').value, chg: $('#chg').value, hrs: $('#hrs').value, tm: tmode() });
 }
 function findSaved(v) { return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
 
@@ -129,10 +131,14 @@ function runPlan(more) {
   if (!A || !B) { out.innerHTML = `<p class="msg">${t('pickBoth')}</p>`; status(t('pickBoth')); return; }
   setPlace('from', A); setPlace('to', B); saveForm();
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
-  if (more && lastPlan) q.t0 = lastPlan.js[lastPlan.js.length - 1].dep + 1;
-  const js = E.plan({ ...q, origins: A.s, targets: B.s }, 5);
-  if (more && lastPlan) lastPlan.js.push(...js.filter(j => !lastPlan.js.some(o => o.dep === j.dep && o.arr === j.arr)));
-  else { lastPlan = { A, B, q, js, notes }; selJ = 0; }
+  const arr = q.mode === 'arr', cont = more && lastPlan && lastPlan.js.length;
+  if (cont) { if (arr) q.tA = Math.min(...lastPlan.js.map(j => j.arr)) - 1; else q.t0 = lastPlan.js[lastPlan.js.length - 1].dep + 1; }
+  const js = (arr ? E.planArr : E.plan)({ ...q, origins: A.s, targets: B.s }, 5);
+  if (cont) {
+    const add = js.filter(j => !lastPlan.js.some(o => o.dep === j.dep && o.arr === j.arr));
+    if (arr) { lastPlan.js.unshift(...add); if (selJ >= 0) selJ += add.length; } else lastPlan.js.push(...add);
+    lastPlan.added = add.length;
+  } else { lastPlan = { A, B, q, js, notes }; selJ = arr ? js.length - 1 : 0; }
   renderPlan();
 }
 
@@ -157,25 +163,27 @@ function renderPlan() {
   const noteHTML = (lastPlan.notes || []).map(n => `<p class="msg">${n}</p>`).join('');
   if (!js.length) {
     const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips);
-    status(t('noConn', A.n, B.n, hm(q.t0), dLabel(q.day)));
-    out.innerHTML = noteHTML + `<p class="msg">${t('noConn', esc(A.n), esc(B.n), hm(q.t0), dLabel(q.day))}</p>
+    const nk = q.mode === 'arr' ? 'noConnArr' : 'noConn';
+    status(t(nk, A.n, B.n, hm(q.t0), dLabel(q.day)));
+    out.innerHTML = noteHTML + `<p class="msg">${t(nk, esc(A.n), esc(B.n), hm(q.t0), dLabel(q.day))}</p>
       ${sd.length ? `<div class="panel"><h2 class="h3">${t('whenRuns', esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${x.trips}</button>`).join('')}</div></div>`
       : `<p class="msg">${t('noneIn14')}</p>`}`;
-    out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = '00:00'; runPlan(); });
+    out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = q.mode === 'arr' ? '23:55' : '00:00'; runPlan(); });
     drawMap(); return;
   }
-  status(t('variants', dLabel(q.day), js.length, A.n, B.n));
-  out.innerHTML = noteHTML + `<h2 class="sr">${t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n))}</h2><p class="msg" aria-hidden="true">${t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n))}</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
+  const arr = q.mode === 'arr', hd = t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n)) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : '');
+  status(hd);
+  out.innerHTML = noteHTML + `<h2 class="sr">${plain(hd)}</h2><p class="msg" aria-hidden="true">${hd}</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
     const pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
     const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
     return `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
-      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}</span><span class="fare">${priceText(pr)}${cheap ? ` <span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.dep < 0 ? ` · <b class="dayn">${t('depPrev')}</b>` : ''}${j.arr >= 1440 ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}</span><span class="fare">${priceText(pr)}${cheap ? ` <span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}</span></button>
       <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div></div></li></ol>
       <button type="button" class="btn ghost sm tomap">${t('showMap')}</button>
     </article>`;
-  }).join(''); })() + `</div><p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t('more')}</button></p>`;
+  }).join(''); })() + `</div><p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t(arr ? 'earlier' : 'more')}</button></p>`;
   out.querySelectorAll('.jc').forEach(c => {
     const b = c.querySelector('.jbtn');
     b.addEventListener('click', () => {
@@ -186,7 +194,7 @@ function renderPlan() {
     });
     c.querySelector('.tomap').addEventListener('click', toMap);
   });
-  $('#more').onclick = () => runPlan(true);
+  $('#more').onclick = () => { runPlan(true); if (lastPlan.q.mode === 'arr' && lastPlan.added) out.querySelector('.jbtn')?.focus(); else $('#more')?.focus(); };
   fitJourney();
 }
 
@@ -430,7 +438,8 @@ function show(v) {
   curView = v;
   document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#appview').hidden = v === 'stats'; $('#statsview').hidden = v !== 'stats';
-  $('#torow').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach';
+  $('#torow').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = v === 'reach';
+  if (v === 'reach') { $('#ltime').dataset.t = 'lTimeDep'; $('#ltime').textContent = t('lTimeDep'); } else setTimeLabel();
   $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
   $('#pop').hidden = true;
   if (v === 'stats') { renderStats(); return; }
@@ -666,13 +675,14 @@ async function init() {
   $('#date').value = isoLocal(dv); $('#date').min = isoLocal(dayDate(0)); $('#date').max = isoLocal(dayDate(N.days - 1));
   $('#time').value = `${String(now.getHours()).padStart(2, '0')}:${String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, '0')}`;
   const f = store.get('form', null);
-  if (f) { setPlace('from', findSaved(f.from)); setPlace('to', findSaved(f.to)); for (const k of ['walk', 'chg', 'hrs']) if (f[k]) $('#' + k).value = f[k]; }
+  if (f) { setPlace('from', findSaved(f.from)); setPlace('to', findSaved(f.to)); for (const k of ['walk', 'chg', 'hrs']) if (f[k]) $('#' + k).value = f[k]; if (f.tm === 'arr') document.querySelector('input[name=tm][value=arr]').checked = true; }
   if (!sel.from) setPlace('from', places.find(p => p.n === 'Rīgas SAO') || places[0]);
   if (!sel.to) setPlace('to', places.find(p => p.n === 'Mazsalaca') || places[1]);
   setupAC('from'); setupAC('to');
   $('#planform').addEventListener('submit', e => { e.preventDefault(); lastPlan = null; curView === 'reach' ? runReach() : runPlan(); });
   $('#swap').onclick = () => { const a = sel.from, b = sel.to; setPlace('from', b); setPlace('to', a); lastPlan = null; runPlan(); };
   for (const k of ['walk', 'chg', 'hrs']) $('#' + k).addEventListener('change', saveForm);
+  document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   $('#loading').hidden = true;
   fetch('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) renderPlan(); }).catch(() => {});
   window.addEventListener('hashchange', route);
