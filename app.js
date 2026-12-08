@@ -177,13 +177,17 @@ function renderPlan() {
     out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = q.mode === 'arr' ? '23:55' : '00:00'; runPlan(); });
     drawMap(); return;
   }
-  const arr = q.mode === 'arr', hd = t('variants', dLabel(q.day), js.length, esc(A.n), esc(B.n)) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : '');
-  status(hd);
-  out.innerHTML = noteHTML + `<h2 class="sr">${plain(hd)}</h2><p class="msg" aria-hidden="true">${hd}</p><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; return js.map((j, i) => {
-    const pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
+  const arr = q.mode === 'arr', hdD = dLabel(q.day) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : ''), hdV = t('variants', js.length, esc(A.n), esc(B.n));
+  status(`${hdD} · ${hdV}`);
+  // "ierasties līdz": vēlākā izbraukšana (labākais variants) augšā; agrākie zem tā
+  const ord = arr ? [...js.keys()].reverse() : [...js.keys()], dDay = j => Math.floor(j.dep / 1440);
+  const seps = js.some(j => dDay(j) !== 0);
+  out.innerHTML = noteHTML + `<h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
+    const j = js[i], pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
+    const sep = seps && dDay(j) !== lastD ? `<h3 class="dsep">${t('depOn', dLabel(q.day + dDay(j)))}</h3>` : ''; lastD = dDay(j);
     const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
-    return `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
-      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.dep < 0 ? ` · <b class="dayn">${t('depPrev')}</b>` : ''}${j.arr >= 1440 ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}</span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+    return sep + `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.arr >= 1440 ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}</span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}</span></button>
       <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop())).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div></div></li></ol>
@@ -200,7 +204,8 @@ function renderPlan() {
     });
     c.querySelector('.tomap').addEventListener('click', toMap);
   });
-  $('#more').onclick = () => { runPlan(true); if (lastPlan.q.mode === 'arr' && lastPlan.added) out.querySelector('.jbtn')?.focus(); else $('#more')?.focus(); };
+  // pēc "rādīt vairāk" fokuss uz pirmo jauno variantu (tie vienmēr ir saraksta beigās)
+  $('#more').onclick = () => { runPlan(true); const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${lastPlan.q.mode === 'arr' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#more')?.focus(); };
   fitJourney();
 }
 
@@ -230,7 +235,7 @@ function runReach() {
     <p class="meta">${t('reachable', H, esc(A.n), dLabel(q.day), hm(q.t0))}</p>
     <table><thead><tr><th>${t('travelTime')}</th><th class="n">${t('newPlaces')}</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : t('upTo')}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table><button type="button" class="btn ghost sm tomap" id="rtomap">${t('showMap')}</button></div>
     <h2 class="h3" style="margin-top:20px">${t('farthest')}</h2>
-    <table class="stack"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<br><small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
+    <table class="far"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n" data-l="${t('arrival').toLowerCase()}">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
     <p class="msg">${t('clickMap')}</p>`;
   $('#rtomap').onclick = toMap;
   out.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPlace('to', places[+b.dataset.p]); location.hash = '#planotajs'; runPlan(); });
@@ -448,7 +453,7 @@ function show(v) {
   curView = v;
   document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#appview').hidden = v === 'stats'; $('#statsview').hidden = v !== 'stats';
-  $('#torow').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = v === 'reach';
+  $('#torow').hidden = $('#swap').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = v === 'reach';
   if (v === 'reach') { $('#ltime').dataset.t = 'lTimeDep'; $('#ltime').textContent = t('lTimeDep'); } else setTimeLabel();
   $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
   $('#pop').hidden = true;
@@ -563,6 +568,7 @@ function renderStats() {
     return { i, n: s.per_day[i], pct: med ? Math.round(s.per_day[i] / med * 100) : null, name: t('holidays')[s.holidays[i]] || s.holidays[i] };
   }).filter(h => h.pct != null);
   const hMin = hol.reduce((a, h) => (!a || h.pct < a.pct ? h : a), null);
+  const hDev = Math.max(1, ...hol.map(h => Math.abs(100 - h.pct)));
   const rareN = s.dist[0].n + s.dist[1].n + s.dist[2].n;
   const fares = s.fares.filter(f => f.km >= 5 && f.eur > 0), med = fares.reduce((a, f) => a + f.km * f.eur, 0) / fares.reduce((a, f) => a + f.km * f.km, 0);
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
@@ -585,11 +591,11 @@ function renderStats() {
       <div class="fig" id="fh"><svg></svg><div class="ctip"></div></div>
       <details class="more"><summary>${t('tableLbl')}</summary><div class="scroll"><table><thead><tr><th>${t('thHour')}</th>${H.map(k => `<th class="n">${DT[k]}</th>`).join('')}</tr></thead><tbody>${hrs.Darbadiena.map((_, h) => `<tr><td>${h}:00</td>${H.map(k => `<td class="n">${num(hrs[k][h])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></div>
     <div class="card"><h3>${t('dTitle', hMin ? hMin.pct : 100)}</h3>${hMin ? `<p class="c">${t('dDesc', esc(hMin.name), dLabel(hMin.i), num(hMin.n), hMin.pct)}</p>` : ''}
-      <div class="hb hol" role="list">${hol.map(h => `<div class="hr" role="listitem"><span>${t('hDay', esc(h.name), dLabel(h.i))}</span><span class="tr"><i style="width:${Math.min(100, h.pct)}%"></i><span>${t('hBar', h.pct, num(h.n))}</span></span></div>`).join('')}</div>
+      <div class="hb hol" role="list">${hol.map(h => `<div class="hr" role="listitem"><span>${t('hDay', esc(h.name), dLabel(h.i))}</span><span class="bw" aria-hidden="true"><i${h.pct > 100 ? ' class="up"' : ''} style="width:${(Math.abs(100 - h.pct) / hDev * 100).toFixed(1)}%"></i></span><span class="v">${t('hBar', h.pct, num(h.n), h.n)}</span></div>`).join('')}</div>
       <details class="more" style="margin-top:12px"><summary>${t('dTable')}</summary><div class="tscroll"><table><thead><tr><th>${t('lDate')}</th><th class="n">${t('tripsSeries')}</th><th>${t('thHoliday')}</th></tr></thead><tbody>${pd.map((n, i) => `<tr><td>${dLabel(i + d0)}</td><td class="n">${num(n)}</td><td>${s.holidays[i + d0] ? esc(t('holidays')[s.holidays[i + d0]] || s.holidays[i + d0]) : ''}</td></tr>`).join('')}</tbody></table></div></details></div>
   </div>
   <div class="card"><h3>${t('aTitle', esc(top.name))}</h3><p class="c">${t('aDesc')}</p>
-    <div class="hb">${ag.map(a => `<div class="hr"><span>${esc(a.name)}</span><span class="tr"><i style="width:${(a.trips / agMax * 100).toFixed(1)}%"></i><span>${num(a.trips)}</span></span></div>`).join('')}</div>
+    <div class="hb">${ag.map(a => `<div class="hr"><span>${esc(a.name)}</span><span class="bw" aria-hidden="true"><i style="width:${(a.trips / agMax * 100).toFixed(1)}%"></i></span><span class="v">${num(a.trips)}</span></div>`).join('')}</div>
     <details class="more" style="margin-top:12px"><summary>${t('aTable')}</summary><div class="scroll"><table><thead><tr><th>${t('thAgency')}</th><th class="n">${t('thRoutes')}</th><th class="n">${t('thTripsWk')}</th><th class="n">${t('thKmWk')}</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.agencies.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${num(a.routes)}</td><td class="n">${num(a.trips)}</td><td class="n">${num(a.km)}</td><td class="n">${num(a.stops)}</td></tr>`).join('')}</tbody></table></div></details></div>
   <div class="cgrid">
     <div class="card"><h3>${t('mTitle')}</h3><p class="c">${t('mDesc')}</p>

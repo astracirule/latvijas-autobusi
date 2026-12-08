@@ -5,7 +5,7 @@ balstoties uz data.gov.lv datu kopu
 [Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS).
 
 ## Sadaļas
-- **Plānot braucienu**: līdz 5 variantiem ar pārsēšanos un kājām ejamiem posmiem starp tuvām pieturām. Laiku var norādīt kā „Izbraukt pēc” (agrākā ierašanās) vai „Ierasties līdz” (vēlākā izbraukšana, apgrieztais CSA; ņem vērā arī iepriekšējās dienas reisus).
+- **Plānot braucienu**: līdz 5 variantiem ar pārsēšanos un kājām ejamiem posmiem starp tuvām pieturām. Laiku var norādīt kā „Izbraukt pēc” (agrākā ierašanās) vai „Ierasties līdz” (vēlākā izbraukšana, apgrieztais CSA; ņem vērā arī iepriekšējās dienas reisus; labākais variants saraksta augšā, varianti sagrupēti pa izbraukšanas dienām).
   Katram reisam rāda biļetes cenu pēc data.gov.lv tarifiem un brauciena kopsummu; lētākais variants ir atzīmēts.
   Komercreisiem (numurs sākas ar „K”, piem. Lux Express) datu kopā cena ir 0,00 €, t.i., nav norādīta —
   lapa tos rāda kā „cena nav norādīta”, nevis bezmaksas.
