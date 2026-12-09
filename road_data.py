@@ -37,7 +37,8 @@ def local(tag):
 
 def parse_time(s):
     try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+        t = datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)  # laiks bez joslas -> UTC (citādi salīdzināšana krīt)
     except Exception:
         return None
 
@@ -57,42 +58,56 @@ def thin(points):
     return out
 
 
+def record(rec, now):
+    status = next((e.text for e in rec.iter() if local(e.tag) == "validityStatus"), "active")
+    if status not in ("active", None):
+        return None
+    t0 = next((e.text for e in rec.iter() if local(e.tag) == "overallStartTime"), None)
+    t1 = next((e.text for e in rec.iter() if local(e.tag) == "overallEndTime"), None)
+    if t1 and (parse_time(t1) or now) < now:
+        return None
+    conds = sorted({e.text.strip() for e in rec.iter() if local(e.tag).endswith("ConditionType") and e.text and e.text.strip()})
+    note = ""
+    for e in rec.iter():
+        if local(e.tag) == "generalPublicComment":
+            vals = [v.text.strip() for v in e.iter() if local(v.tag) == "value" and v.text and v.text.strip()]
+            note = vals[0] if vals else ""
+    pts = []
+    for c in rec.iter():
+        if local(c.tag) == "openlrCoordinates":
+            la = next((x.text for x in c if local(x.tag) == "latitude"), None)
+            lo = next((x.text for x in c if local(x.tag) == "longitude"), None)
+            try:
+                pts.append((float(la), float(lo)))
+            except (TypeError, ValueError):
+                pass
+    if not pts:
+        return None
+    flat = []
+    for la, lo in thin(pts):
+        flat += [round(la * 1e5), round(lo * 1e5)]
+    return {"id": rec.get("id"), "c": conds or [local(rec.get(XSI) or "poorRoadConditions").split(":")[-1]],
+            "t0": t0, "t1": t1, "note": note if note.lower() != "some comment" else "", "p": flat}
+
+
 def convert(xml_bytes):
     root = ET.fromstring(xml_bytes)
     now = datetime.now(timezone.utc)
     pub = next((e.text for e in root.iter() if local(e.tag) == "publicationTime"), None)
-    items = []
+    items, skipped = [], 0
     for rec in root.iter():
         if local(rec.tag) != "situationRecord":
             continue
-        status = next((e.text for e in rec.iter() if local(e.tag) == "validityStatus"), "active")
-        if status not in ("active", None):
+        try:
+            it = record(rec, now)
+        except Exception as e:  # viens neparedzētas formas ieraksts nedrīkst apturēt visus pārējos
+            skipped += 1
+            print(f"::warning title=road_data::Izlaists ieraksts {rec.get('id')}: {type(e).__name__}: {e}")
             continue
-        t0 = next((e.text for e in rec.iter() if local(e.tag) == "overallStartTime"), None)
-        t1 = next((e.text for e in rec.iter() if local(e.tag) == "overallEndTime"), None)
-        if t1 and (parse_time(t1) or now) < now:
-            continue
-        conds = sorted({e.text.strip() for e in rec.iter() if local(e.tag).endswith("ConditionType") and e.text})
-        note = ""
-        for e in rec.iter():
-            if local(e.tag) == "generalPublicComment":
-                vals = [v.text.strip() for v in e.iter() if local(v.tag) == "value" and v.text and v.text.strip()]
-                note = vals[0] if vals else ""
-        pts = []
-        for c in rec.iter():
-            if local(c.tag) == "openlrCoordinates":
-                la = next((float(x.text) for x in c if local(x.tag) == "latitude"), None)
-                lo = next((float(x.text) for x in c if local(x.tag) == "longitude"), None)
-                if la is not None and lo is not None:
-                    pts.append((la, lo))
-        if not pts:
-            continue
-        pts = thin(pts)
-        flat = []
-        for la, lo in pts:
-            flat += [round(la * 1e5), round(lo * 1e5)]
-        items.append({"id": rec.get("id"), "c": conds or [local(rec.get(XSI) or "poorRoadConditions").split(":")[-1]],
-                      "t0": t0, "t1": t1, "note": note if note.lower() != "some comment" else "", "p": flat})
+        if it:
+            items.append(it)
+    if skipped:
+        print(f"Izlaisti {skipped} ieraksti", file=sys.stderr)
     return {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "published": pub,
             "source": "https://www.transportdata.gov.lv/lv/card/18e8ab75-4cff-432d-b5cb-f4430b68f49e",
             "license": "CC0", "items": items}
@@ -109,9 +124,14 @@ def main():
     else:
         key = os.environ.get("NPP_ROAD_KEY", "").strip()
         if not key:
-            sys.exit("Nav NPP_ROAD_KEY")
+            print("::error title=road_data::Nav NPP_ROAD_KEY")
+            sys.exit(1)
         raw = fetch(key)
-    data = convert(raw)
+    try:
+        data = convert(raw)
+    except ET.ParseError as e:
+        # API reizēm atbild ar kļūdas paziņojumu, nevis XML: parāda atbildes sākumu
+        raise ValueError(f"nav XML ({e}); atbildes sākums: {raw[:150].decode('utf-8', 'replace')!r}") from e
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
@@ -120,4 +140,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:
+        # kļūdas teksts GitHub Actions kopsavilkumā (redzams arī bez žurnāla atvēršanas)
+        print(f"::error title=road_data::{type(e).__name__}: {str(e)[:300]}")
+        raise

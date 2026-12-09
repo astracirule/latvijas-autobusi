@@ -135,7 +135,8 @@ def main():
     else:
         tk, sk = os.environ.get("NPP_TRAFFIC_KEY", "").strip(), os.environ.get("NPP_SITES_KEY", "").strip()
         if not tk or not sk:
-            sys.exit("Nav NPP_TRAFFIC_KEY vai NPP_SITES_KEY")
+            print("::error title=traffic_data::Nav NPP_TRAFFIC_KEY vai NPP_SITES_KEY")
+            sys.exit(1)
         sites = fetch(sk)
         meas = fetch(tk)
     data = convert(meas, sites)
@@ -147,4 +148,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:
+        print(f"::error title=traffic_data::{type(e).__name__}: {str(e)[:300]}")
+        raise
