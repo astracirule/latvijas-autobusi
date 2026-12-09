@@ -1200,10 +1200,43 @@ function setLang(l) {
   statsDone = false; densDraw = null; $('#statsview').innerHTML = '';
   route();
 }
+// ---------- ieteikumu forma (Web3Forms nosūta ziņu uz lapas veidotājas e-pastu; atslēga ir publiska, e-pasts lapā neparādās) ----------
+const FEEDBACK_KEY = '5b3ea844-557d-47ea-ab41-5759baae8db3';
+const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+function setupFeedback() {
+  const dlg = $('#fbdlg'), form = $('#fbform'), st = $('#fbst'), open = $('#fbopen');
+  if (!dlg || (!FEEDBACK_KEY && !IS_LOCAL)) return; // bez atslēgas pogu nerāda (lokāli rāda, lai var pārbaudīt izskatu)
+  open.hidden = false;
+  const say = (k, err) => { st.textContent = k ? t(k) : ''; st.classList.toggle('err', !!err); };
+  open.onclick = () => { say(''); dlg.showModal(); $('#fbmsg').focus(); };
+  $('#fbcancel').onclick = () => dlg.close();
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); // klikšķis ārpus formas aizver
+  dlg.addEventListener('close', () => open.focus());
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const msg = $('#fbmsg').value.trim(), mail = $('#fbmail').value.trim();
+    if (!msg) { say('fbEmpty', 1); $('#fbmsg').focus(); return; }
+    if (mail && !$('#fbmail').checkValidity()) { say('fbBadMail', 1); $('#fbmail').focus(); return; }
+    const btn = $('#fbsend');
+    btn.disabled = true; say('fbSending');
+    try {
+      if (!FEEDBACK_KEY) throw new Error('no key');
+      const body = { access_key: FEEDBACK_KEY, subject: 'brauc.online: ieteikums', from_name: 'brauc.online', message: msg, lapa: location.href, valoda: lang, botcheck: form.botcheck.checked };
+      if (mail) body.email = mail;
+      const r = await fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.success) throw new Error(j.message || r.status);
+      form.reset(); say('fbThanks');
+      setTimeout(() => { if (dlg.open) dlg.close(); }, 2500);
+    } catch (err) { say('fbErr', 1); }
+    btn.disabled = false;
+  };
+}
 async function init() {
   lang = store.get('lang', 'lv') === 'en' ? 'en' : 'lv';
   applyLang();
   $('#lang').onclick = () => setLang(lang === 'lv' ? 'en' : 'lv');
+  setupFeedback();
   try {
     const [n, st] = await Promise.all([getJSON('data/network.json', t('loadingSched')), fetch('data/stats.json').then(r => r.json())]);
     N = n; ST = st;

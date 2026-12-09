@@ -185,7 +185,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .far td{vertical-align:middle}.far td small{display:block}
 .scroll{overflow-x:auto}.tscroll{max-height:420px;overflow:auto}
 .src{color:var(--mut);font-size:14px}
-.foot{max-width:1400px;margin:0 auto;padding:16px max(4vw,16px) 24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;font-size:14px;color:var(--mut)}.foot a{color:var(--ink)}.foot .fnote{flex:0 0 100%;margin:4px 0 0;font-size:13px;line-height:1.5;padding-right:max(0px,calc(100% - 90ch));box-sizing:border-box}
+.foot{max-width:1400px;margin:0 auto;padding:16px max(4vw,16px) 24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;font-size:14px;color:var(--mut)}.foot a{color:var(--ink)}.fbdlg{width:min(520px,calc(100vw - 24px));border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--card);color:var(--ink);box-shadow:0 12px 40px #0004}.fbdlg::backdrop{background:#0007}.fbdlg h2{margin:0 0 6px;font-size:20px}.fbdlg .f{margin-top:12px}.fbdlg textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit;resize:vertical;min-height:120px}.fbhp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}.fbnote{margin:12px 0 0;font-size:13px}.fbst{margin:8px 0 0;min-height:1.4em;font-weight:600}.fbst.err{color:light-dark(#b42318,#ff8a80)}.fbb{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}
+.foot .fnote{flex:0 0 100%;margin:4px 0 0;font-size:13px;line-height:1.5;padding-right:max(0px,calc(100% - 90ch));box-sizing:border-box}
 .ckstate{margin:6px 0 0;font-size:14px;font-weight:600}.ckh:focus{outline:none}
 .cookie{position:fixed;z-index:50;left:12px;right:12px;bottom:12px;max-width:760px;margin:0 auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0004;padding:16px 18px}
 .ckin{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}.ckin>div:first-child{flex:1 1 320px}
@@ -279,7 +280,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <div class="stats" id="statsview" hidden></div>
 </main>
-<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button><p class="fnote" data-t="footNote">Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotājs neatbild par autobusu kavējumiem.</p></footer>
+<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="fbopen" data-t="fbOpen" hidden>Ieteikt uzlabojumu</button><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button><p class="fnote" data-t="footNote">Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotājs neatbild par autobusu kavējumiem.</p></footer>
+<dialog class="fbdlg" id="fbdlg" aria-labelledby="fbh">
+  <form id="fbform" novalidate>
+    <h2 id="fbh" data-t="fbTitle">Ieteikums lapas uzlabošanai</h2>
+    <p class="meta" data-t="fbIntro">Kas lapā trūkst vai strādā neērti? Ziņa nonāks pie lapas veidotājas.</p>
+    <div class="f"><label for="fbmsg" data-t="fbMsg">Tavs ieteikums</label><textarea id="fbmsg" name="message" rows="5" maxlength="3000" required></textarea></div>
+    <div class="f"><label for="fbmail" data-t="fbMail">Tavs e-pasts (ja vēlies atbildi, nav obligāts)</label><input id="fbmail" name="email" type="email" autocomplete="email" inputmode="email"></div>
+    <input type="checkbox" name="botcheck" class="fbhp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="meta fbnote" data-t="fbNote">Ziņa tiek nosūtīta ar Web3Forms starpniecību un izmantota tikai atbildei uz Tavu ieteikumu.</p>
+    <p class="fbst" id="fbst" role="status" aria-live="polite"></p>
+    <div class="fbb"><button type="button" class="btn ghost" id="fbcancel" data-t="fbCancel">Atcelt</button><button type="submit" class="btn" id="fbsend" data-t="fbSend">Sūtīt</button></div>
+  </form>
+</dialog>
 <div class="cookie" id="cookie" role="region" aria-labelledby="ckh" hidden>
   <div class="ckin">
     <div><p class="ckh" id="ckh" tabindex="-1" data-t="ckTitle">Vai drīkstam izmantot analītikas sīkdatnes?</p><p class="ckp" data-t="ckText">Ar Tavu piekrišanu, mēs izmantojam Google Analytics, lai uzzinātu, kuras sadaļas vairāk noder. Bez Tavas piekrišanas, analītika netiek ielādēta. Analītikā mēs neredzam Tavu vārdu vai citus datus, kas Tevi tieši identificētu. Savu izvēli vari mainīt jebkurā brīdī.</p><p class="ckstate" id="ckstate" hidden><span id="cknowyes" data-t="ckNowYes">Pašlaik: piekrišana dota.</span><span id="cknowno" data-t="ckNowNo">Pašlaik: piekrišana nav dota.</span></p></div>
