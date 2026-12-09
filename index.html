@@ -58,8 +58,7 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
 .f .seg label:has(input:checked){background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 .seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:1px}
-.od{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:12px 8px}#fromrow{grid-area:1/1}#torow{grid-area:2/1}.od .swap{grid-area:1/2/3/3;align-self:center;margin-top:26px}
-.od:has(#torow[hidden]){grid-template-columns:minmax(0,1fr)}.rh .rd::first-letter{text-transform:uppercase}
+.od{display:grid;gap:4px}.rh .rd::first-letter{text-transform:uppercase}
 .ac{position:relative}
 .sug{position:absolute;z-index:20;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;max-height:320px;overflow:auto}
 .sug li{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
@@ -71,23 +70,27 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .tomap{display:none;margin-top:10px}
 @media(max-width:900px){.tomap{display:inline-flex;align-items:center}}
 .swap{width:46px;padding:0;font-size:20px}
-.locrow{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px;margin-top:2px;font-size:14px}
+.locrow{display:flex;align-items:center;gap:0 10px;margin-top:4px;font-size:14px}.locnote{flex:1 1 auto;min-width:0}
+.locrow .swap{flex:none;margin-left:auto;width:44px;min-height:44px;height:44px;background:var(--card)}
 .linkbtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 2px;border:0;background:none;color:var(--route);font-size:14px;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .linkbtn svg{width:16px;height:16px;flex:none}.linkbtn[aria-busy=true]{opacity:.6;cursor:progress}
 .locnote{color:var(--mut)}
 .favh{font:600 14px/1.3 Barlow,system-ui,sans-serif;color:var(--mut);margin:0 0 6px}
 .favl{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+@media(max-width:900px){.favl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:0 18px 2px;scroll-padding-inline:18px}.favl::-webkit-scrollbar{display:none}.fav{flex:none}}
 .fav{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;background:var(--card);max-width:100%}
 .fav button{border:0;background:none;cursor:pointer;min-height:40px;font-size:15px}
-.fav .fgo{padding:4px 4px 4px 12px;font-weight:600;text-align:left}.fav .fgo:hover{text-decoration:underline}
+.fav .fgo{padding:4px 4px 4px 12px;font-weight:600;text-align:left;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav[aria-current=true]{border-color:var(--route);box-shadow:0 0 0 1px var(--route) inset}.fav .fgo:hover{text-decoration:underline}
 .fav .fx{padding:0 12px;color:var(--mut);font-size:18px;border-radius:0 10px 10px 0}.fav .fx:hover{background:var(--panel);color:var(--ink)}
-.rhrow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-top:20px}.rhrow .rh{margin-top:0;flex:1 1 260px}
-.favbtn .st{font-size:18px;line-height:1}.favbtn .st.on{color:var(--acc);-webkit-text-stroke:1px #8a5a00}
+.rhrow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:20px}.rhrow .rh{margin-top:0;flex:1 1 auto}
+.favbtn{flex:none;width:44px;height:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}.favbtn svg{width:24px;height:24px}
+.favbtn[aria-pressed=true] svg{fill:var(--acc);stroke:light-dark(#8a5a00,var(--acc))}.callout .favbtn{width:auto;padding:0 14px;gap:6px}
 details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px}
 .msg{color:var(--mut);margin:14px 2px}
 .rh{font:500 17px/1.35 Barlow,system-ui,sans-serif;margin:20px 2px 0;color:var(--ink);text-wrap:balance}.rh .rd{display:block;font:700 26px/1.1 "Barlow Condensed",Barlow,sans-serif;margin-bottom:2px}
 .dsep{font:600 15px/1.3 Barlow,system-ui,sans-serif;color:var(--mut);margin:8px 2px -4px;padding-bottom:4px;border-bottom:1px solid var(--line)}.dsep:first-child{margin-top:0}
-.res{display:grid;gap:12px;margin-top:16px}
+.res{display:grid;gap:12px;margin-top:16px}#out{scroll-margin-top:8px}#out h2:focus,#out .ct:focus{outline:none}
 .jc{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0}
 .jbtn{display:block;width:100%;text-align:left;background:none;border:0;padding:14px 16px;border-radius:14px;cursor:pointer;font:inherit;color:inherit}
 .jbtn:focus-visible{outline-offset:-3px}
@@ -162,7 +165,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .far td{vertical-align:middle}.far td small{display:block}
 .scroll{overflow-x:auto}.tscroll{max-height:420px;overflow:auto}
 .src{color:var(--mut);font-size:14px}
-.foot{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 24px}
+.foot{max-width:1400px;margin:0 auto;padding:16px max(4vw,16px) 24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;font-size:14px;color:var(--mut)}.foot a{color:var(--ink)}
+.ckstate{margin:6px 0 0;font-size:14px;font-weight:600}.ckh:focus{outline:none}
 .cookie{position:fixed;z-index:50;left:12px;right:12px;bottom:12px;max-width:760px;margin:0 auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0004;padding:16px 18px}
 .ckin{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}.ckin>div:first-child{flex:1 1 320px}
 .ckh{font-weight:700;margin:0 0 4px}.ckp{margin:0;color:var(--mut);font-size:15px}
@@ -199,9 +203,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         <div id="favs" class="favs" hidden></div>
         <div class="od">
           <div class="ac" id="fromrow"><label for="from" data-t="lFrom">No</label><input id="from" aria-autocomplete="list" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul>
-            <div class="locrow"><button type="button" class="linkbtn" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg><span data-t="locBtn">Mana atrašanās vieta</span></button><span id="locnote" class="locnote" aria-live="polite"></span></div></div>
+            <div class="locrow"><button type="button" class="linkbtn" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg><span data-t="locBtn">Mana atrašanās vieta</span></button><span id="locnote" class="locnote" aria-live="polite"></span><button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button></div></div>
           <div class="ac" id="torow"><label for="to" data-t="lTo">Uz</label><input id="to" aria-autocomplete="list" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
-          <button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button>
         </div>
         <fieldset class="seg" id="tmode"><legend data-t="modeLegend">Laika izvēle</legend>
           <label><input type="radio" name="tm" value="dep" checked><span data-t="modeDep">Izbraukt pēc</span></label>
@@ -238,10 +241,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <div class="stats" id="statsview" hidden></div>
 </main>
-<footer class="foot"><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button></footer>
+<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button></footer>
 <div class="cookie" id="cookie" role="region" aria-labelledby="ckh" hidden>
   <div class="ckin">
-    <div><p class="ckh" id="ckh" data-t="ckTitle">Vai drīkstam izmantot analītikas sīkdatnes?</p><p class="ckp" data-t="ckText">Ar Tavu piekrišanu, mēs izmantojam Google Analytics, lai uzzinātu, kuras sadaļas vairāk noder. Bez Tavas piekrišanas, analītika netiek ielādēta. Analītikā mēs neredzam Tavu vārdu vai citus datus, kas Tevi tieši identificētu. Savu izvēli vari mainīt jebkurā brīdī.</p></div>
+    <div><p class="ckh" id="ckh" tabindex="-1" data-t="ckTitle">Vai drīkstam izmantot analītikas sīkdatnes?</p><p class="ckp" data-t="ckText">Ar Tavu piekrišanu, mēs izmantojam Google Analytics, lai uzzinātu, kuras sadaļas vairāk noder. Bez Tavas piekrišanas, analītika netiek ielādēta. Analītikā mēs neredzam Tavu vārdu vai citus datus, kas Tevi tieši identificētu. Savu izvēli vari mainīt jebkurā brīdī.</p><p class="ckstate" id="ckstate" hidden><span id="cknowyes" data-t="ckNowYes">Pašlaik: piekrišana dota.</span><span id="cknowno" data-t="ckNowNo">Pašlaik: piekrišana nav dota.</span></p></div>
     <div class="ckb"><button type="button" class="btn ckbtn" id="ckno" data-t="ckNo">Atteikties</button><button type="button" class="btn ckbtn" id="ckyes" data-t="ckYes">Piekrītu</button></div>
   </div>
 </div>

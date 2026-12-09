@@ -21,7 +21,7 @@
 
   const $ = s => document.getElementById(s);
   const banner = $('cookie'), setBtn = $('ckset');
-  if (!enabled) { banner.remove(); setBtn.closest('footer').remove(); return; }
+  if (!enabled) { banner.remove(); setBtn.remove(); return; }
 
   const get = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
   const save = v => { try { localStorage.setItem(KEY, JSON.stringify({ v, at: new Date().toISOString() })); } catch (e) {} };
@@ -51,10 +51,14 @@
   }
 
   let opener = null;
+  // no iestatījumiem: parāda pašreizējo izvēli; fokuss uz virsrakstu, lai neviena poga netiktu izcelta
   function open(fromBtn) {
     opener = fromBtn ? setBtn : null;
+    const c = get(), st = $('ckstate');
+    st.hidden = !c;
+    if (c) { $('cknowyes').hidden = c.v !== 'granted'; $('cknowno').hidden = c.v === 'granted'; }
     banner.hidden = false;
-    if (fromBtn) $('ckyes').focus();
+    if (fromBtn) $('ckh').focus();
   }
   function choose(v) {
     save(v); apply(v); banner.hidden = true;
