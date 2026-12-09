@@ -16,6 +16,10 @@ XSI = "{http://www.w3.org/2001/XMLSchema-instance}type"
 MIN_STEP_M = 200  # punktus, kas tuvāk par šo iepriekšējam, izlaiž (lai fails būtu mazs)
 
 
+class EmptyResponse(Exception):
+    pass
+
+
 def fetch(key, tries=3):
     """Lejupielādē datu kopas datni; API reizēm īslaicīgi neatbild, tāpēc mēģina vairākas reizes."""
     for i in range(tries):
@@ -23,7 +27,10 @@ def fetch(key, tries=3):
                                      headers={"x-api-key": key, "Content-Type": "application/json", "User-Agent": "road-data-script"})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
-                return r.read()
+                body = r.read()
+            if not body.strip():
+                raise EmptyResponse("API atbilde ir tukša")
+            return body
         except Exception as e:
             print(f"Mēģinājums {i + 1}/{tries} neizdevās: {e}", file=sys.stderr)
             if i == tries - 1:
@@ -90,6 +97,12 @@ def record(rec, now):
             "t0": t0, "t1": t1, "note": note if note.lower() != "some comment" else "", "p": flat}
 
 
+def empty():
+    return {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "published": None,
+            "source": "https://www.transportdata.gov.lv/lv/card/18e8ab75-4cff-432d-b5cb-f4430b68f49e",
+            "license": "CC0", "items": [], "empty": True}
+
+
 def convert(xml_bytes):
     root = ET.fromstring(xml_bytes)
     now = datetime.now(timezone.utc)
@@ -126,9 +139,14 @@ def main():
         if not key:
             print("::error title=road_data::Nav NPP_ROAD_KEY")
             sys.exit(1)
-        raw = fetch(key)
+        try:
+            raw = fetch(key)
+        except EmptyResponse:
+            # datu kopa reizēm ir tukša (piem., kad nav neviena ziņojuma): publicē 0 posmus, nevis kļūdu
+            print("::warning title=road_data::API atbilde ir tukša arī pēc atkārtotiem mēģinājumiem; publicē 0 posmus")
+            raw = None
     try:
-        data = convert(raw)
+        data = convert(raw) if raw is not None else empty()
     except ET.ParseError as e:
         # API reizēm atbild ar kļūdas paziņojumu, nevis XML: parāda atbildes sākumu
         raise ValueError(f"nav XML ({e}); atbildes sākums: {raw[:150].decode('utf-8', 'replace')!r}") from e
