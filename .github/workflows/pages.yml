@@ -32,7 +32,7 @@ jobs:
       - name: Sagatavot lapu
         run: |
           mkdir -p _site/data
-          cp index.html i18n.js engine.js app.js _site/
+          cp index.html i18n.js engine.js app.js consent.js _site/
           cp data/network.json data/fares.json data/stats.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
