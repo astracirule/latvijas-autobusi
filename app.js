@@ -406,7 +406,7 @@ function runLive() {
   computeLive();
   live.limit = liveStart();
   out.innerHTML = `<div class="panel livep" style="margin-top:16px"><h2 class="rcount" id="lcount"></h2><p class="meta" id="lat"></p>
-    <details class="how"><summary>${t('liveHow')}</summary><p>${t('liveNote')}</p></details><p class="meta roadn" id="lroad" hidden></p>
+    <details class="how"><summary>${t('liveHow')}</summary><p>${t('liveNote')}</p></details><p class="meta roadn" id="lroad" hidden></p><p class="meta" id="ltraf" hidden></p>
     <div class="f"><div><label for="lq">${t('liveFilter')}</label><input id="lq" type="search" autocomplete="off" placeholder="${esc(t('liveFilterPh'))}" value="${esc(live.q)}"></div></div>
     <p class="meta" id="lsort" style="margin:8px 0 0"></p>
     <button type="button" class="btn ghost sm tomap" id="ltomap">${t('showMap')}</button></div>
@@ -454,8 +454,8 @@ function renderLiveList() {
   $('#lsort').textContent = [live.q.trim() ? plain(t('liveMatch', num(sh.length), num(live.list.length))) : '', f0 == null ? t('liveByRoute') : ''].filter(Boolean).join(' ');
   $('#lsort').hidden = !$('#lsort').textContent;
   ul.innerHTML = rows.map(b => {
-    const T = E.trips[b.ti], R = N.routes[T.r], on = b.key === live.sel, n = T.s.length, rd = tripRoad(T, b.k, n - 1);
-    return `<li class="bus" aria-current="${on}"><button type="button" class="bbtn" data-k="${b.key}" aria-expanded="${on}"><span class="chip">${esc(R[0])}</span><span class="bn">${esc(R[1])}</span><span class="km">${f0 != null ? (b.km < 1 ? '<1' : num(Math.round(b.km))) + ' km' : ''}</span><span class="meta">${whereTxt(T, b, b.sh)}${rd ? ` · <span class="rbadge">⚠ ${t('roadBadge', condTxt(rd.c))}</span>` : ''}</span></button>${on ? `<div class="bdet"><p><b>${t('liveTrip', esc(N.stops.name[T.s[0]]), hm(T.dep[0] - b.sh), esc(N.stops.name[T.s[n - 1]]), hm(T.arr[n - 1] - b.sh))}</b></p><p>${esc(N.agencies[R[2]])}</p>${rd ? `<p class="roadw">${roadWarnHTML(T, rd)}</p>` : ''}<button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div>` : ''}</li>`;
+    const T = E.trips[b.ti], R = N.routes[T.r], on = b.key === live.sel, n = T.s.length, rd = tripRoad(T, b.k, n - 1), sl = tripSlow(T, b.k, n - 1);
+    return `<li class="bus" aria-current="${on}"><button type="button" class="bbtn" data-k="${b.key}" aria-expanded="${on}"><span class="chip">${esc(R[0])}</span><span class="bn">${esc(R[1])}</span><span class="km">${f0 != null ? (b.km < 1 ? '<1' : num(Math.round(b.km))) + ' km' : ''}</span><span class="meta">${whereTxt(T, b, b.sh)}${rd ? ` · <span class="rbadge">⚠ ${t('roadBadge', condTxt(rd.c))}</span>` : ''}${sl ? ` · <span class="rbadge">⚠ ${t('slowBadge')}</span>` : ''}</span></button>${on ? `<div class="bdet"><p><b>${t('liveTrip', esc(N.stops.name[T.s[0]]), hm(T.dep[0] - b.sh), esc(N.stops.name[T.s[n - 1]]), hm(T.arr[n - 1] - b.sh))}</b></p><p>${esc(N.agencies[R[2]])}</p>${rd ? `<p class="roadw">${roadWarnHTML(T, rd)}</p>` : ''}${sl ? `<p class="roadw">${slowWarnHTML(T, sl)}</p>` : ''}<button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div>` : ''}</li>`;
   }).join('');
   const more = sorted.length > rows.length;
   $('#bmore').textContent = !live.list.length ? (live.at.day < 0 || live.at.day >= N.days ? '' : t('liveNone')) : !sh.length ? t('liveNoMatch') : more ? t('liveMore', rows.length) : '';
@@ -590,14 +590,15 @@ function updRoadLegs() {
   // atzīme arī aizvērtās kartītes galvenē, lai variantus var salīdzināt
   document.querySelectorAll('#out [data-roadj]').forEach(el => {
     const j = lastPlan?.js[+el.dataset.roadj], cs = [];
-    if (j) for (const L of j.legs) if (L.type === 'ride') { const r = tripRoad(E.trips[L.trip], L.k1, L.k2); if (r) cs.push(...r.c); }
-    el.hidden = !cs.length;
-    if (cs.length) el.textContent = '⚠ ' + condTxt(cs);
+    let slow = false;
+    if (j) for (const L of j.legs) if (L.type === 'ride') { const T = E.trips[L.trip], r = tripRoad(T, L.k1, L.k2); if (r) cs.push(...r.c); if (tripSlow(T, L.k1, L.k2)) slow = true; }
+    el.hidden = !cs.length && !slow;
+    if (!el.hidden) el.textContent = '⚠ ' + [cs.length ? condTxt(cs) : '', slow ? t('slowBadge') : ''].filter(Boolean).join(', ');
   });
   document.querySelectorAll('#out .roadw').forEach(el => {
-    const T = E.trips[+el.dataset.trip], r = tripRoad(T, +el.dataset.k1, +el.dataset.k2);
-    el.hidden = !r;
-    if (r) el.innerHTML = roadWarnHTML(T, r);
+    const T = E.trips[+el.dataset.trip], r = tripRoad(T, +el.dataset.k1, +el.dataset.k2), sl = tripSlow(T, +el.dataset.k1, +el.dataset.k2);
+    el.hidden = !r && !sl;
+    if (!el.hidden) el.innerHTML = [r ? roadWarnHTML(T, r) : '', sl ? slowWarnHTML(T, sl) : ''].filter(Boolean).join('<br>');
   });
 }
 function renderLiveRoad() {
@@ -605,6 +606,10 @@ function renderLiveRoad() {
   if (!el) return;
   el.hidden = !ROAD || !ROAD.items.length;
   if (ROAD) el.textContent = t('roadNote', num(ROAD.items.length), roadTime());
+  const tr = $('#ltraf');
+  if (!tr) return;
+  tr.hidden = !TRAF;
+  if (TRAF) tr.textContent = TRAF.slow.length ? t('trafNoteSlow', num(TRAF.slow.length), num(TRAF.items.length), trafTime()) : t('trafNote', num(TRAF.items.length), trafTime());
 }
 async function loadRoad() {
   try {
@@ -633,6 +638,67 @@ function drawRoad(thin) {
   return ROAD.items.length > 0;
 }
 const roadLegHTML = () => `<span class="rline" style="background:${col.dark ? '#6fd3ff' : '#0b8fc7'}"></span>${t('roadLegend')}`;
+
+// ---------- satiksmes skaitītāji (LVC, ātrums un apjoms pa minūtēm caur transportdata.gov.lv, CC0) ----------
+// traffic.json tajā pašā road-data zarā (traffic_data.py); "lēni" = pēdējo 5 min ātrums būtiski zem šī punkta stundas mediānas
+const TRAF_URL = ROAD_URL.replace('road.json', 'traffic.json');
+const TRAF_NEAR = 0.5; // km: skaitītājs skaitās uz reisa posma, ja ir tik tuvu taisnei starp divām blakus pieturām
+let TRAF = null;
+const trafCol = c => c.slow ? '#e5484d' : c.v == null ? col.mut : col.dark ? '#46c07a' : '#1f8a4c';
+async function loadTraffic() {
+  try {
+    const r = await fetch(TRAF_URL, { cache: 'no-cache' });
+    if (!r.ok) { TRAF = null; return; }
+    const D = await r.json();
+    // mērījumi vecāki par 1 h vairs nav "tagad"
+    if (Date.now() - new Date(D.measured) > 3600e3) { TRAF = null; return; }
+    const KXr = 111.32 * Math.cos(56.9 * Math.PI / 180), KYr = 110.57;
+    const items = D.items.map(c => ({ ...c, x: (c.lo - 24.1) * KXr, y: -(c.la - 56.9) * KYr }));
+    TRAF = { items, slow: items.filter(c => c.slow), at: new Date(D.measured) };
+  } catch (e) { return; }
+  if (curView === 'live') { renderLiveRoad(); if (!$('#blist')?.contains(document.activeElement)) renderLiveList(); }
+  if (curView === 'plan') updRoadLegs();
+  drawMap();
+}
+const trafTime = () => TRAF.at.toLocaleTimeString(t('locale'), { timeZone: 'Europe/Riga', hour: '2-digit', minute: '2-digit' });
+// lēnākais "lēnais" skaitītājs, garām kuram reiss brauc posmā no pieturas k1 līdz k2
+function tripSlow(T, k1, k2) {
+  if (!TRAF || !TRAF.slow.length) return null;
+  let best = null;
+  for (let k = k1; k < k2; k++) {
+    const a = T.s[k], b = T.s[k + 1], ax = SX[a], ay = SY[a], dx = SX[b] - ax, dy = SY[b] - ay, L2 = dx * dx + dy * dy;
+    for (const c of TRAF.slow) {
+      const u = L2 ? ((c.x - ax) * dx + (c.y - ay) * dy) / L2 : 0;
+      if (u < -0.05 || u > 1.05) continue;
+      const uu = Math.max(0, Math.min(1, u));
+      if (Math.hypot(c.x - ax - uu * dx, c.y - ay - uu * dy) <= TRAF_NEAR && (!best || c.v / c.vh < best.c.v / best.c.vh)) best = { c, k };
+    }
+  }
+  return best;
+}
+const slowWarnHTML = (T, s) => `⚠ ${t('slowWarn', esc(N.stops.name[T.s[s.k]]), esc(N.stops.name[T.s[s.k + 1]]), num(s.c.v), num(s.c.vh))}`;
+const trafTip = c => `<b>${t('trafTitle')}</b><br><span class="meta">${c.v == null ? t('trafQuiet') : t('trafSpeed', num(c.v), c.vh ? num(c.vh) : '')}${' · ' + t('trafFlow', num(c.q))} · ${t('trafAt', trafTime())}</span>${c.slow ? `<br><b style="color:#e5484d">${t('trafSlow')}</b>` : ''}`;
+function nearestTraf(mx, my, maxd) {
+  if (!TRAF) return null;
+  let b = null, bd = maxd * maxd;
+  for (const c of TRAF.items) { const dx = px(c.x) - mx, dy = py(c.y) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = c; } }
+  return b;
+}
+// skaitītāji kartē: rombi; "Autobusi tagad" — visi (krāsa pēc ātruma), plānotājā — tikai lēnie
+function drawTraffic() {
+  if (!TRAF || (curView !== 'plan' && curView !== 'live')) return 0;
+  const list = curView === 'live' ? TRAF.items : TRAF.slow, h = curView === 'live' ? 5 : 6.5;
+  for (const c of list) {
+    const x = px(c.x), y = py(c.y);
+    if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+    ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + h, y); ctx.lineTo(x, y + h); ctx.lineTo(x - h, y); ctx.closePath();
+    ctx.fillStyle = trafCol(c); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col.bg; ctx.stroke();
+  }
+  return list.length;
+}
+const trafLegHTML = () => curView === 'live'
+  ? `<span class="tdia" style="background:${col.dark ? '#46c07a' : '#1f8a4c'}"></span>${t('trafLegend')} · <span class="tdia" style="background:#e5484d"></span>${t('trafLegSlow')}`
+  : `<span class="tdia" style="background:#e5484d"></span>${t('trafLegSlowPlan')}`;
 
 // ---------- karte ----------
 const cv = $('#map'), ctx = cv.getContext('2d');
@@ -702,6 +768,7 @@ function drawMap() {
     for (let i = 0; i < E.nS; i++) ctx.fillRect(px(SX[i]) - r / 2, py(SY[i]) - r / 2, r, r);
   }
   const hasRoad = drawRoad();
+  let nTraf = 0;
   const boxes = [];
   const j = curView === 'plan' && lastPlan?.js[selJ];
   if (j) {
@@ -738,6 +805,7 @@ function drawMap() {
       boxes.push(left ? [x - 16 - tw, y - 14, x + 10, y + 10] : [x - 10, y - 14, x + 16 + tw, y + 10]);
     }
   }
+  if (curView === 'plan') nTraf = drawTraffic(); // lēnie skaitītāji virs maršruta līnijas
   // pilsētu nosaukumi
   
   ctx.textAlign = 'center';
@@ -757,11 +825,11 @@ function drawMap() {
     const pb = planBuses();
     for (const b of pb) drawBus(px(b.x), py(b.y), true, busAng(b.T, b));
     // leģenda plānotājā, ja kartē ir kas vairāk par pašu maršrutu
-    if (pb.length || hasRoad) {
+    if (pb.length || hasRoad || nTraf) {
       legend.hidden = false;
-      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}`;
+      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
     }
-  } else if (curView === 'plan' && hasRoad) { legend.hidden = false; legend.innerHTML = roadLegHTML(); }
+  } else if (curView === 'plan' && (hasRoad || nTraf)) { legend.hidden = false; legend.innerHTML = [hasRoad ? roadLegHTML() : '', nTraf ? trafLegHTML() : ''].filter(Boolean).map(x => `<div>${x}</div>`).join(''); }
   if (curView === 'live' && live.at) {
     const selB = live.sel && live.list.find(b => b.key === live.sel);
     if (selB) {
@@ -771,6 +839,7 @@ function drawMap() {
       drawRoad(true);
     }
     for (const b of liveShown()) if (b !== selB) drawBus(px(b.x), py(b.y), false);
+    nTraf = drawTraffic(); // skaitītāji virs mazajiem autobusiem, lai lēnie nepazūd zem tiem
     // vieta "No", no kuras sakārtots saraksts (virs autobusiem, lai to var atrast)
     const A = resolve('from');
     if (A) {
@@ -783,7 +852,7 @@ function drawMap() {
       drawBus(x, y, true, busAng(E.trips[selB.ti], selB)); ctx.textAlign = 'center'; label(nm, x, y - 16, { size: 14 });
     }
     legend.hidden = false;
-    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}`;
+    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
   }
 }
 function toMap() { $('#mapwrap').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
@@ -839,6 +908,12 @@ function setupMap() {
       tip.style.left = Math.min(mx + 14, W - 270) + 'px'; tip.style.top = (my + 14) + 'px';
       return;
     }
+    const tc = nearestTraf(mx, my, 9);
+    if (tc && (curView === 'live' || (curView === 'plan' && tc.slow))) {
+      tip.innerHTML = trafTip(tc); tip.hidden = false; cv.style.cursor = '';
+      tip.style.left = Math.min(mx + 14, W - 270) + 'px'; tip.style.top = (my + 14) + 'px';
+      return;
+    }
     cv.style.cursor = '';
     const s = nearest(mx, my);
     if (s < 0) { tip.hidden = true; return; }
@@ -854,7 +929,13 @@ function setupMap() {
     ptrs.delete(e.pointerId);
     if (!wasClick) return;
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-    if (curView === 'live') { const b = nearestBus(mx, my, e.pointerType === 'mouse' ? 12 : 22); if (b) selectBus(b.key, true); return; }
+    if (curView === 'live') {
+      const b = nearestBus(mx, my, e.pointerType === 'mouse' ? 12 : 22);
+      if (b) { selectBus(b.key, true); return; }
+      const c = e.pointerType !== 'mouse' && nearestTraf(mx, my, 22);
+      if (c) { pop.innerHTML = trafTip(c); pop.hidden = false; pop.style.left = Math.max(6, Math.min(mx - 20, W - 250)) + 'px'; pop.style.top = Math.min(my + 14, H - 110) + 'px'; }
+      return;
+    }
     const s = nearest(mx, my, e.pointerType === 'mouse' ? 12 : 22);
     if (s < 0) return;
     const p = places[E.placeOf[s]];
@@ -1154,7 +1235,7 @@ async function init() {
   document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   $('#loading').hidden = true;
   fetch('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) renderPlan(); }).catch(() => {});
-  loadRoad(); setInterval(() => { if (!document.hidden) loadRoad(); }, 5 * 60e3);
+  loadRoad(); loadTraffic(); setInterval(() => { if (!document.hidden) { loadRoad(); loadTraffic(); } }, 5 * 60e3);
   window.addEventListener('hashchange', route);
   const reTheme = () => { readCol(); drawMap(); if (densDraw) densDraw(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reTheme);

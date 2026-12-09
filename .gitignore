@@ -2,3 +2,4 @@ gtfs/
 __pycache__/
 _site/
 data/road.json
+data/traffic.json

@@ -1,6 +1,8 @@
-# Ik pēc ~15 min ielādē LVC ceļu uzturētāju ziņojumus par sliktu ceļa stāvokli (transportdata.gov.lv, CC0)
-# un ieraksta mazu road.json zarā "road-data". Lapa to lasa no raw.githubusercontent.com, tāpēc lapa nav jāpārpublicē.
-# Vajadzīgs repository secret NPP_ROAD_KEY: datu kopas "Slikts autoceļa stāvoklis (Ceļu uzturētāju ziņojumi)" API atslēga.
+# Ik pēc ~15 min ielādē datus no transportdata.gov.lv (CC0) un ieraksta mazus JSON failus zarā "road-data".
+# Lapa tos lasa no raw.githubusercontent.com, tāpēc lapa nav jāpārpublicē.
+#   road.json    — LVC ceļu uzturētāju ziņojumi par sliktu ceļa stāvokli   (secret NPP_ROAD_KEY)
+#   traffic.json — satiksmes skaitītāju ātrums un apjoms pa minūtēm          (secrets NPP_TRAFFIC_KEY, NPP_SITES_KEY)
+# Ja viena datu kopa neizdodas, otru tik un tā publicē.
 name: Ceļa stāvokļa dati
 
 on:
@@ -18,22 +20,37 @@ concurrency:
 jobs:
   road:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Ielādēt un pārveidot
+      - name: Ceļa stāvoklis
+        id: road
+        continue-on-error: true
         env:
           NPP_ROAD_KEY: ${{ secrets.NPP_ROAD_KEY }}
         run: python road_data.py --out out/road.json
+      - name: Satiksmes skaitītāji
+        id: traffic
+        continue-on-error: true
+        env:
+          NPP_TRAFFIC_KEY: ${{ secrets.NPP_TRAFFIC_KEY }}
+          NPP_SITES_KEY: ${{ secrets.NPP_SITES_KEY }}
+        run: python traffic_data.py --out out/traffic.json
       - name: Ierakstīt zarā road-data (viens commit, vēsture neaug)
         run: |
           cd out
+          ls *.json >/dev/null 2>&1 || { echo "Nav neviena datu faila"; exit 1; }
           git init -q -b road-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add road.json
-          git commit -q -m "Ceļa stāvoklis $(date -u +%Y-%m-%dT%H:%MZ)"
+          git add *.json
+          git commit -q -m "Ceļa dati $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" road-data
+      - name: Atzīmēt neizdevušos datu kopu
+        if: steps.road.outcome == 'failure' || steps.traffic.outcome == 'failure'
+        run: |
+          echo "road: ${{ steps.road.outcome }}, traffic: ${{ steps.traffic.outcome }}"
+          exit 1

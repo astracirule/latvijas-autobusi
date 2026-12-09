@@ -24,6 +24,18 @@ balstoties uz data.gov.lv datu kopu
   Posmi redzami kartē; plānotājā un sadaļā „Autobusi tagad” reisi, kuru maršruts iet pa šiem posmiem, saņem brīdinājumu
   par iespējamiem kavējumiem. Reiss skaitās uz posma, ja divas secīgas pieturas ir ≤ 400 m no tā paša posma un
   attālums starp tām gar posmu atbilst attālumam starp pieturām (lai krustojums neskaitītos).
+- **Lēna satiksme**: LVC satiksmes skaitītāji uz valsts autoceļiem (ātrums un apjoms pa minūtēm, ~70 vietas,
+  transportdata.gov.lv, CC0). Sadaļā „Autobusi tagad” visi skaitītāji redzami kartē (zaļš — parasts ātrums,
+  sarkans — lēni); plānotājā — tikai lēnie. Vieta skaitās „lēna”, ja pēdējo 5 min vidējais ātrums ir zem 70 % no šī paša
+  skaitītāja stundas mediānas un vismaz par 15 km/h zemāks (un 5 min garām pabraukuši vismaz 3 transportlīdzekļi).
+  Reiss saņem brīdinājumu, ja lēns skaitītājs ir ≤ 500 m no taisnes starp divām secīgām tā pieturām.
+- **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
+- **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
+  noslogotākās un grūti sasniedzamās vietas.
+
+Lapa ir latviešu un angļu valodā; pārslēgs „EN/LV” ir galvenē, izvēle tiek atcerēta. Tulkojumi ir [i18n.js](i18n.js).
+
+Maršrutēšana (Connection Scan Algorithm, [engine.js](engine.js)) notiek pārlūkā. Serveris nav vajadzīgs.
 
 ## Ceļa stāvokļa dati
 [road_data.py](road_data.py) lejupielādē DATEX II datni (~14 MB) caur NPP REST API
@@ -34,13 +46,11 @@ Darbplūsma [.github/workflows/road.yml](.github/workflows/road.yml) to dara ik 
 
 Vajadzīgs repository secret **`NPP_ROAD_KEY`**: datu kopas „Slikts autoceļa stāvoklis (Ceļu uzturētāju ziņojumi)” API atslēga
 no transportdata.gov.lv sadaļas „Abonētās kopas”.
-- **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
-- **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
-  noslogotākās un grūti sasniedzamās vietas.
 
-Lapa ir latviešu un angļu valodā; pārslēgs „EN/LV” ir galvenē, izvēle tiek atcerēta. Tulkojumi ir [i18n.js](i18n.js).
-
-Maršrutēšana (Connection Scan Algorithm, [engine.js](engine.js)) notiek pārlūkā. Serveris nav vajadzīgs.
+[traffic_data.py](traffic_data.py) tāpat ielādē datu kopas „Satiksmes apjoms un ātrums uz valsts autoceļiem (pa minūtēm)”
+(~20 MB, pēdējā stunda) un „Satiksmes uzskaites iekārtu atrašanās vietas” un raksta ~9 KB `traffic.json` tajā pašā zarā
+(lokāli `data/traffic.json`). Vajadzīgi secrets **`NPP_TRAFFIC_KEY`** un **`NPP_SITES_KEY`** (abu kopu API atslēgas).
+Ja mērījumi vecāki par 1 h, skaitītāji netiek rādīti. Ja viena datu kopa neizdodas, otru darbplūsma tik un tā publicē.
 
 ## Analītika un sīkdatnes
 [consent.js](consent.js) parāda sīkdatņu piekrišanas joslu un tikai pēc „Piekrītu” ielādē Google Tag Manager
