@@ -21,6 +21,12 @@ Lapa ir latviešu un angļu valodā; pārslēgs „EN/LV” ir galvenē, izvēle
 
 Maršrutēšana (Connection Scan Algorithm, [engine.js](engine.js)) notiek pārlūkā. Serveris nav vajadzīgs.
 
+## Analītika un sīkdatnes
+[consent.js](consent.js) parāda sīkdatņu piekrišanas joslu un tikai pēc „Piekrītu” ielādē Google Tag Manager
+(`GTM-MVTH89SJ`, Consent Mode v2, noklusējumā viss „denied”). Pēc atteikuma GTM netiek ielādēts; ja piekrišanu atsauc
+(„Sīkdatņu iestatījumi” lapas apakšā), `_ga` sīkdatnes tiek izdzēstas. Lokāli (localhost) un iframe skatā analītika
+ir izslēgta; testēšanai `?ga=test` (viss, izņemot GTM ielādi) vai `?ga=1`.
+
 ## Palaišana
 ```
 python -m http.server 8765
