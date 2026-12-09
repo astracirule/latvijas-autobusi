@@ -175,6 +175,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:600px){.ckb{flex:1 1 100%}.ckbtn{flex:1}}
 [hidden]{display:none!important}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.hb{grid-template-columns:minmax(0,1fr) auto}.hr>:first-child{grid-column:1/-1}.far thead{display:none}.far tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"p p p b" "k a . b";gap:0 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.far td{border:0;padding:0;font-size:15px}.far td:nth-child(1){grid-area:p;font-weight:600}.far td small{display:inline;font-weight:400;margin-left:6px}.far td:nth-child(2){grid-area:k;color:var(--mut)}.far td:nth-child(3){grid-area:a;color:var(--mut)}.far td:nth-child(3)::before{content:"· " attr(data-l) " "}.far td:nth-child(4){grid-area:b}.big{font-size:24px}}
+/* autobusi tagad */
+.bdot,.nowl::before{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--acc);border:1.5px solid #151a24;vertical-align:-1px;margin-right:6px;flex:none}
+.nowl::before{content:""}.leg .info.nowl{color:var(--ink);font-weight:600}
+.livep .rcount{margin:0 0 4px}.livep .meta{margin:0 0 6px}.livep .f{margin-top:12px}.livep .locrow{margin-top:8px;flex-wrap:wrap}
+.blist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.bus{border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.bus[aria-current=true]{border-color:var(--route);box-shadow:0 0 0 2px var(--route) inset}
+.bbtn{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 14px;border-radius:12px;cursor:pointer;font:inherit;color:inherit}
+.bbtn:focus-visible{outline-offset:-3px}.bbtn .bn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bbtn .km{color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}.bbtn .meta{grid-column:1/-1;font-size:14px}
+.bdet{padding:0 14px 12px;font-size:15px;color:var(--mut)}.bdet p{margin:0 0 4px}.bdet b{color:var(--ink);font-variant-numeric:tabular-nums}.bdet .tomap{margin-top:6px}
 @media(prefers-reduced-motion:no-preference){.jc{transition:box-shadow .15s}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -191,6 +202,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   </div>
   <nav aria-label="Sadaļas" data-ta="navAria">
     <a href="#planotajs" data-v="plan" data-t="navPlan">Plānot braucienu</a>
+    <a href="#tagad" data-v="live" data-t="navLive">Autobusi tagad</a>
     <a href="#sasniedzams" data-v="reach" data-t="navReach">Kur var aizbraukt</a>
     <a href="#statistika" data-v="stats" data-t="navStats">Statistika</a>
   </nav>

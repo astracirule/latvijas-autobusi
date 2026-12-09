@@ -154,6 +154,7 @@ function legHTML(L, prev) {
     <div class="st">${esc(N.stops.name[L.from])}</div>
     ${prev && wait > 0 ? `<div class="info">${t('transferWait', dur(wait))}</div>` : ''}
     <div class="info"><span class="chip">${esc(R[0])}</span> ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
+    <div class="info nowl" data-trip="${L.trip}" data-sd="${lastPlan.q.day + L.off}" data-k2="${L.k2}" hidden></div>
     ${E.hasFares() ? `<div class="info">${t('ticket')}${(c => c != null ? `<b class="price">${eur(c)}</b>` : /^K/.test(R[0]) ? t('commercial') : t('legNoPrice'))(E.legPrice(L.trip, L.k1, L.k2))}</div>` : ''}
     ${mid.length ? `<details><summary>${t('stopsDur', L.k2 - L.k1, dur(L.arr - L.dep))}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${t('nonstop', dur(L.arr - L.dep))}</div>`}
   </div></li>`;
@@ -207,7 +208,7 @@ function renderPlan() {
   // pēc "rādīt vairāk" fokuss uz pirmo jauno variantu (tie vienmēr ir saraksta beigās)
   bindFavBtn(); renderFavs();
   $('#more').onclick = () => { runPlan(true); const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${lastPlan.q.mode === 'arr' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#more')?.focus(); };
-  fitJourney();
+  updNowLegs(); fitJourney();
 }
 
 function footSrc() {
@@ -239,6 +240,9 @@ const distTxt = m => m < 1000 ? `${num(Math.max(10, Math.round(m / 10) * 10))} m
 function renderLoc() {
   const n = $('#locnote'), st = locState;
   n.textContent = !st ? '' : st.k === 'locNear' ? t('locNear', N.stops.name[st.s], distTxt(st.m)) : st.k === 'locFar' ? t('locFar', num(Math.round(st.m / 1000))) : t(st.k);
+  // sadaļā "Autobusi tagad" forma ir paslēpta, tāpēc ziņu (piem., atļauja liegta) rāda saraksta kārtošanas rindā
+  const ls = $('#lsort');
+  if (curView === 'live' && ls && st && st.k !== 'locNear') { ls.textContent = n.textContent; if (st.k !== 'locBusy') status(n.textContent); }
 }
 // auto = klusa noteikšana lapas ielādē (tikai, ja atļauja jau dota)
 function locate(auto) {
@@ -253,7 +257,7 @@ function locate(auto) {
     if (s < 0 || m > 30000) { locState = { k: 'locFar', m }; renderLoc(); return; }
     store.set('geo', true);
     setPlace('from', places[E.placeOf[s]]); locState = { k: 'locNear', s, m }; renderLoc();
-    if (curView === 'reach') runReach(); else if (curView === 'plan') { lastPlan = null; runPlan(); }
+    if (curView === 'reach') runReach(); else if (curView === 'plan') { lastPlan = null; runPlan(); } else if (curView === 'live') renderLiveList();
   }, err => {
     btn.removeAttribute('aria-busy');
     if (err.code === 1) store.set('geo', false);
@@ -339,6 +343,144 @@ function runReach() {
   $('#rtomap').onclick = toMap;
   out.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPlace('to', places[+b.dataset.p]); location.hash = '#planotajs'; runPlan(); });
   drawMap(); fitStops(A.s.concat(far.map(r => r.s)));
+}
+
+// ---------- autobusi tagad (pēc saraksta, nevis GPS) ----------
+// Latvijas laiks neatkarīgi no ierīces laika joslas; ?now=2026-12-09T08:15 ļauj pārbaudīt citu brīdi
+const NOW_Q = new URLSearchParams(location.search).get('now'), T_LOAD = Date.now();
+function rigaNow() {
+  let y, mo, d, h, mi, s = 0;
+  if (NOW_Q && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(NOW_Q)) [y, mo, d, h, mi] = NOW_Q.match(/\d+/g).map(Number);
+  else {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, +x.value]));
+    ({ year: y, month: mo, day: d, hour: h, minute: mi, second: s } = p);
+  }
+  const day = Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(START.getFullYear(), START.getMonth(), START.getDate())) / 864e5);
+  return { day, m: h * 60 + mi + s / 60 + (NOW_Q ? (Date.now() - T_LOAD) / 60000 : 0) };
+}
+// kur reiss ir laikā tt (minūtes no reisa dienas pusnakts): pie pieturas k (f=0) vai daļā f ceļā no k uz k+1
+function posOf(T, tt) {
+  const n = T.s.length;
+  if (tt < T.dep[0] || tt > T.arr[n - 1]) return null;
+  for (let k = 0; k < n - 1; k++) {
+    if (tt <= T.dep[k]) return { k, f: 0 };
+    if (tt < T.arr[k + 1]) return { k, f: (tt - T.dep[k]) / Math.max(1, T.arr[k + 1] - T.dep[k]) };
+  }
+  return { k: n - 1, f: 0 };
+}
+const posXY = (T, p) => { const a = T.s[p.k], b = T.s[Math.min(p.k + 1, T.s.length - 1)]; return [SX[a] + (SX[b] - SX[a]) * p.f, SY[a] + (SY[b] - SY[a]) * p.f]; };
+// teksts "kur tagad": stāv pieturā vai brauc uz nākamo; sh = cik minūšu atņemt, lai laiks būtu šodienas pulksteņa laiks
+function whereTxt(T, p, sh) {
+  const n = T.s.length, k2 = Math.min(p.k + 1, n - 1);
+  return p.f === 0
+    ? t('liveAtStop', esc(N.stops.name[T.s[p.k]]), hm(T.dep[p.k] - sh))
+    : t('liveBetween', esc(N.stops.name[T.s[p.k]]), esc(N.stops.name[T.s[k2]]), hm(T.arr[k2] - sh));
+}
+const live = { list: [], at: null, sel: null, q: '' };
+function computeLive() {
+  const now = rigaNow(), out = [], seen = new Set();
+  for (const o of [0, 1]) { // šodienas reisi un vakardienas reisi, kas vēl brauc pēc pusnakts
+    const dd = now.day - o, tt = now.m + o * 1440;
+    if (dd < 0 || dd >= N.days) continue;
+    E.trips.forEach((T, ti) => {
+      if (!E.masks[T.m][dd]) return;
+      const p = posOf(T, tt);
+      if (!p) return;
+      // datos viens reiss mēdz būt divos variantos (atšķiras viena pietura): rāda vienu autobusu
+      const n = T.s.length, id = `${T.r}:${dd}:${T.dep[0]}:${T.s[0]}:${T.s[n - 1]}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      const [x, y] = posXY(T, p);
+      out.push({ key: ti + ':' + dd, ti, sh: o * 1440, x, y, ...p });
+    });
+  }
+  live.list = out; live.at = now;
+}
+const busTxt = b => { const R = N.routes[E.trips[b.ti].r]; return norm(`${R[0]} ${R[1]} ${N.agencies[R[2]]}`).replace(/[-–—]/g, ' '); };
+function liveShown() {
+  const q = norm(live.q.trim()).replace(/[-–—]/g, ' ').replace(/\s+/g, ' ');
+  return q ? live.list.filter(b => busTxt(b).includes(q)) : live.list;
+}
+const LIVE_MAX = 40;
+function runLive() {
+  const out = $('#out');
+  computeLive();
+  out.innerHTML = `<div class="panel livep" style="margin-top:16px"><h2 class="rcount" id="lcount"></h2><p class="meta" id="lat"></p><p class="meta">${t('liveNote')}</p>
+    <div class="f"><div><label for="lq">${t('liveFilter')}</label><input id="lq" type="search" autocomplete="off" placeholder="${esc(t('liveFilterPh'))}" value="${esc(live.q)}"></div></div>
+    <div class="locrow"><span id="lsort" class="locnote"></span><button type="button" class="linkbtn" id="llocate">${$('#locate').innerHTML}</button></div>
+    <button type="button" class="btn ghost sm tomap" id="ltomap">${t('showMap')}</button></div>
+    <ul class="blist" id="blist" aria-labelledby="lcount"></ul><p class="msg" id="bmore"></p>`;
+  $('#lq').addEventListener('input', e => { live.q = e.target.value; renderLiveList(); drawMap(); });
+  $('#llocate').onclick = () => { fromTouched = false; locate(false); };
+  $('#ltomap').onclick = toMap;
+  renderLiveHead(); renderLiveList();
+  status(t('liveCount', num(live.list.length)) + '. ' + t('liveNote'));
+  if (live.sel && live.list.some(b => b.key === live.sel)) fitStops([...E.trips[+live.sel.split(':')[0]].s]); else drawMap();
+}
+function renderLiveHead() {
+  $('#lcount').textContent = live.at.day < 0 || live.at.day >= N.days ? t('liveOut') : t('liveCount', num(live.list.length));
+  $('#lat').textContent = t('liveAt', plain(hm(Math.floor(live.at.m) % 1440)));
+}
+function renderLiveList() {
+  const ul = $('#blist');
+  if (!ul) return;
+  const A = resolve('from'), f0 = A && A.s[0], sh = liveShown();
+  if (f0 != null) for (const b of sh) b.km = Math.hypot(b.x - SX[f0], b.y - SY[f0]);
+  const rn = b => N.routes[E.trips[b.ti].r][0];
+  const sorted = [...sh].sort(f0 != null ? (a, b) => a.km - b.km : (a, b) => rn(a).localeCompare(rn(b), 'lv', { numeric: true }));
+  let rows = sorted.slice(0, LIVE_MAX);
+  const s = live.sel && sorted.find(b => b.key === live.sel);
+  if (s && !rows.includes(s)) rows = [s, ...rows.slice(0, LIVE_MAX - 1)];
+  $('#lsort').textContent = [live.q.trim() ? plain(t('liveMatch', num(sh.length), num(live.list.length))) : '', A ? plain(t('liveNear', A.n)) : t('liveByRoute')].filter(Boolean).join(' ');
+  ul.innerHTML = rows.map(b => {
+    const T = E.trips[b.ti], R = N.routes[T.r], on = b.key === live.sel, n = T.s.length;
+    return `<li class="bus" aria-current="${on}"><button type="button" class="bbtn" data-k="${b.key}" aria-expanded="${on}"><span class="chip">${esc(R[0])}</span><span class="bn">${esc(R[1])}</span><span class="km">${f0 != null ? (b.km < 1 ? '<1' : num(Math.round(b.km))) + ' km' : ''}</span><span class="meta">${whereTxt(T, b, b.sh)}</span></button>${on ? `<div class="bdet"><p><b>${t('liveTrip', esc(N.stops.name[T.s[0]]), hm(T.dep[0] - b.sh), esc(N.stops.name[T.s[n - 1]]), hm(T.arr[n - 1] - b.sh))}</b></p><p>${esc(N.agencies[R[2]])}</p><button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div>` : ''}</li>`;
+  }).join('');
+  $('#bmore').textContent = !live.list.length ? (live.at.day < 0 || live.at.day >= N.days ? '' : t('liveNone')) : !sh.length ? t('liveNoMatch') : sorted.length > LIVE_MAX ? t('liveMore', LIVE_MAX) : '';
+  ul.querySelectorAll('.bbtn').forEach(b => b.onclick = () => selectBus(b.dataset.k, false));
+  ul.querySelector('.tomap')?.addEventListener('click', toMap);
+}
+function selectBus(key, fromMap) {
+  live.sel = !fromMap && live.sel === key ? null : key;
+  renderLiveList();
+  if (!fromMap) $(`#blist .bbtn[data-k="${key}"]`)?.focus();
+  if (live.sel && !fromMap) fitStops([...E.trips[+key.split(':')[0]].s]); else drawMap();
+}
+function tickLive() {
+  computeLive(); renderLiveHead();
+  // sarakstu pārzīmē tikai tad, ja lietotājs tajā neatrodas (lai nepazustu fokuss)
+  if (!$('#blist')?.contains(document.activeElement)) renderLiveList();
+  drawMap();
+}
+// plānotājā: izvēlētā brauciena autobusi, kas pēc saraksta jau ir ceļā un vēl nav aiz izkāpšanas pieturas
+function planBuses() {
+  const j = curView === 'plan' && lastPlan?.js[selJ];
+  if (!j) return [];
+  const now = rigaNow(), res = [];
+  for (const L of j.legs) if (L.type === 'ride') {
+    const T = E.trips[L.trip], sh = (now.day - lastPlan.q.day - L.off) * 1440, p = posOf(T, now.m + sh);
+    if (p && p.k < L.k2) { const [x, y] = posXY(T, p); res.push({ ...p, x, y, T, sh }); }
+  }
+  return res;
+}
+function updNowLegs() {
+  const now = rigaNow();
+  document.querySelectorAll('#out .nowl').forEach(el => {
+    const T = E.trips[+el.dataset.trip], sd = +el.dataset.sd, sh = (now.day - sd) * 1440, p = posOf(T, now.m + sh);
+    const on = p && p.k < +el.dataset.k2;
+    el.hidden = !on;
+    if (on) el.innerHTML = t('nowLeg', whereTxt(T, p, sh));
+  });
+}
+function drawBus(x, y, big) {
+  ctx.beginPath(); ctx.arc(x, y, big ? 8 : Math.max(3.5, Math.min(6, 2.5 + view.sc * 0.6)), 0, 7);
+  ctx.fillStyle = '#ffb81c'; ctx.fill(); ctx.lineWidth = big ? 3 : 1.5; ctx.strokeStyle = big ? col.route : '#151a24'; ctx.stroke();
+}
+function nearestBus(mx, my, maxd) {
+  let b = null, bd = maxd * maxd;
+  const keys = live.q.trim() ? new Set(liveShown().map(x => x.key)) : null;
+  for (const x of live.list) { if (keys && !keys.has(x.key)) continue; const dx = px(x.x) - mx, dy = py(x.y) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = x; } }
+  return b;
 }
 
 // ---------- karte ----------
@@ -457,6 +599,23 @@ function drawMap() {
   if (curView === 'reach' && reachRes) {
     for (const s of reachRes.A.s) { const x = px(SX[s]), y = py(SY[s]); ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fillStyle = col.acc; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = col.bg; ctx.stroke(); }
   }
+  // autobusi pēc saraksta
+  if (j) for (const b of planBuses()) drawBus(px(b.x), py(b.y), true);
+  if (curView === 'live' && live.at) {
+    const selB = live.sel && live.list.find(b => b.key === live.sel);
+    if (selB) {
+      const T = E.trips[selB.ti];
+      ctx.setLineDash([]); ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = col.route; ctx.lineWidth = 3; ctx.beginPath();
+      T.s.forEach((s, k) => k ? ctx.lineTo(px(SX[s]), py(SY[s])) : ctx.moveTo(px(SX[s]), py(SY[s]))); ctx.stroke();
+    }
+    for (const b of liveShown()) if (b !== selB) drawBus(px(b.x), py(b.y), false);
+    if (selB) {
+      const x = px(selB.x), y = py(selB.y), nm = N.routes[E.trips[selB.ti].r][0];
+      drawBus(x, y, true); ctx.textAlign = 'left'; label(nm, x + 12, y + 5, { size: 14 });
+    }
+    legend.hidden = false;
+    legend.innerHTML = `<span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}`;
+  }
 }
 function toMap() { $('#mapwrap').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
 function nearest(mx, my, maxd = 12) {
@@ -503,6 +662,15 @@ function setupMap() {
       tip.hidden = true; drawMap(); return;
     }
     if (e.pointerType !== 'mouse') return;
+    const bus = curView === 'live' && nearestBus(mx, my, 10);
+    if (bus) {
+      const T = E.trips[bus.ti], R = N.routes[T.r];
+      tip.innerHTML = `<b>${esc(R[0])} ${esc(R[1])}</b><br><span class="meta">${whereTxt(T, bus, bus.sh)}</span>`;
+      tip.hidden = false; cv.style.cursor = 'pointer';
+      tip.style.left = Math.min(mx + 14, W - 270) + 'px'; tip.style.top = (my + 14) + 'px';
+      return;
+    }
+    cv.style.cursor = '';
     const s = nearest(mx, my);
     if (s < 0) { tip.hidden = true; return; }
     const p = places[E.placeOf[s]];
@@ -516,7 +684,9 @@ function setupMap() {
     const wasClick = ptrs.size === 1 && moved < 6 && !pinch;
     ptrs.delete(e.pointerId);
     if (!wasClick) return;
-    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, s = nearest(mx, my, e.pointerType === 'mouse' ? 12 : 22);
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (curView === 'live') { const b = nearestBus(mx, my, e.pointerType === 'mouse' ? 12 : 22); if (b) selectBus(b.key, true); return; }
+    const s = nearest(mx, my, e.pointerType === 'mouse' ? 12 : 22);
     if (s < 0) return;
     const p = places[E.placeOf[s]];
     pop.innerHTML = `<b>${esc(N.stops.name[s])}</b><br><span class="meta">${esc(p.h)}</span><div class="row"><button class="btn sm" data-a="from">${t('fromHere')}</button><button class="btn sm" data-a="to">${t('toHere')}</button></div>`;
@@ -561,11 +731,12 @@ function show(v) {
   $('#torow').hidden = $('#swap').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = v === 'reach';
   if (v === 'reach') { $('#ltime').dataset.t = 'lTimeDep'; $('#ltime').textContent = t('lTimeDep'); } else setTimeLabel();
   $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
+  $('#planform').hidden = v === 'live';
   $('#pop').hidden = true; renderFavs();
   if (v === 'stats') { renderStats(); return; }
-  if (v === 'reach') runReach(); else if (lastPlan) renderPlan(); else runPlan();
+  if (v === 'live') runLive(); else if (v === 'reach') runReach(); else if (lastPlan) renderPlan(); else runPlan();
 }
-function route() { const h = location.hash.slice(1); show(h === 'statistika' ? 'stats' : h === 'sasniedzams' ? 'reach' : 'plan'); }
+function route() { const h = location.hash.slice(1); show(h === 'statistika' ? 'stats' : h === 'sasniedzams' ? 'reach' : h === 'tagad' ? 'live' : 'plan'); }
 
 // ---------- statistika ----------
 let statsDone = false;
@@ -816,6 +987,13 @@ async function init() {
   const reTheme = () => { readCol(); drawMap(); if (densDraw) densDraw(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reTheme);
   new MutationObserver(reTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  // autobusu vietas pēc saraksta: atjauno ik pēc 5 s, kamēr lapa redzama
+  let hadBus = false;
+  setInterval(() => {
+    if (document.hidden) return;
+    if (curView === 'live') tickLive();
+    else if (curView === 'plan' && lastPlan) { updNowLegs(); const has = planBuses().length > 0; if (has || hadBus) drawMap(); hadBus = has; }
+  }, 5000);
   route();
   autoLocate();
   document.fonts?.ready.then(() => { drawMap(); if (densDraw) densDraw(); });

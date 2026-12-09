@@ -13,6 +13,12 @@ balstoties uz data.gov.lv datu kopu
   Poga „Mana atrašanās vieta” aizpilda „No” ar tuvāko pieturu, kurā kursē autobusi (pārlūka Geolocation API;
   atrašanās vieta netiek nekur sūtīta). Kad atļauja dota, to dara automātiski katrā apmeklējumā.
   Virzienu „No → Uz” var pievienot iecienītajiem; tie glabājas pārlūka `localStorage` un ir redzami formas augšā.
+  Ja izvēlētā brauciena autobuss pēc saraksta jau ir ceļā, posmā redzams, kur tas ir tagad, un kartē ir tā marķieris.
+- **Autobusi tagad**: visi autobusi, kas pēc kustības saraksta šobrīd ir ceļā, kartē un sarakstā (kārtots pēc
+  attāluma no vietas „No”, atlasāms pēc maršruta). Atjaunojas ik pēc 5 sekundēm.
+  Tā **nav** GPS reāllaika informācija: atvērtu reāllaika datu par reģionālajiem autobusiem nav (data.gov.lv un
+  Nacionālajā piekļuves punktā transportdata.gov.lv ir tikai saraksti). Vieta aprēķināta pēc Latvijas laika,
+  starp pieturām pa taisnu līniju; kavējumi nav redzami. Pārbaudei var norādīt citu brīdi: `?now=2026-12-09T08:15`.
 - **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
 - **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
   noslogotākās un grūti sasniedzamās vietas.
