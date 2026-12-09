@@ -1,5 +1,7 @@
 # Pa Latviju ar autobusu
 
+**Lapa: [brauc.online](https://brauc.online/)** (GitHub Pages ar savu domēnu).
+
 Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem,
 balstoties uz data.gov.lv datu kopu
 [Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS).
@@ -82,6 +84,10 @@ Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data
 3. Repozitorijā **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 4. **Actions** cilnē palaiž „Atjaunot datus un publicēt” (vai pagaida nākamo push).
    Lapa būs adresē `https://<lietotājs>.github.io/latvijas-autobusi/`.
+5. Savs domēns (pēc izvēles, šeit `brauc.online`): pie reģistratora A ieraksti `@` → `185.199.108.153`,
+   `185.199.109.153`, `185.199.110.153`, `185.199.111.153` (un AAAA `2606:50c0:8000::153` … `8003::153`),
+   CNAME `www` → `<lietotājs>.github.io`; tad **Settings → Pages → Custom domain** un **Enforce HTTPS**.
+   Ar GitHub Actions publicēšanu `CNAME` fails repozitorijā nav vajadzīgs; vecā github.io adrese pāradresē uz domēnu.
 
 Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC lejupielādē svaigus
 datus no data.gov.lv, pārbūvē `data/*.json` un publicē lapu no jauna.
