@@ -10,6 +10,9 @@ balstoties uz data.gov.lv datu kopu
   Komercreisiem (numurs sākas ar „K”, piem. Lux Express) datu kopā cena ir 0,00 €, t.i., nav norādīta —
   lapa tos rāda kā „cena nav norādīta”, nevis bezmaksas.
   Ja konkrētajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām uz galamērķi kursē autobuss.
+  Poga „Mana atrašanās vieta” aizpilda „No” ar tuvāko pieturu, kurā kursē autobusi (pārlūka Geolocation API;
+  atrašanās vieta netiek nekur sūtīta). Kad atļauja dota, to dara automātiski katrā apmeklējumā.
+  Virzienu „No → Uz” var pievienot iecienītajiem; tie glabājas pārlūka `localStorage` un ir redzami formas augšā.
 - **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
 - **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
   noslogotākās un grūti sasniedzamās vietas.

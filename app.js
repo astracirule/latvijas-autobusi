@@ -170,19 +170,19 @@ function renderPlan() {
     const sug = nxOk ? t('earliestArr', hm(nx.arr % 1440), dLabel(nxDay)) : '';
     status(`${t('noConnTitle')}. ${msg(A.n, B.n)} ${sug}`);
     out.innerHTML = noteHTML + `<div class="panel callout" role="group" aria-labelledby="nct"><p class="ct" id="nct">${t('noConnTitle')}</p><p class="meta">${msg(esc(A.n), esc(B.n))}</p>
-      ${nxOk ? `<p>${sug}</p><button type="button" class="btn sm" id="nxgo">${t('showThis')}</button>` : ''}</div>
+      ${nxOk ? `<p>${sug}</p><button type="button" class="btn sm" id="nxgo">${t('showThis')}</button> ` : ''}${favBtnHTML()}</div>
       ${sd.length ? `<div class="panel" style="margin-top:14px"><h2 class="h3">${t('whenRuns', esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${t('tripsN', x.trips)}</button>`).join('')}</div></div>`
       : `<p class="msg">${t('noneIn14')}</p>`}`;
     if (nxOk) $('#nxgo').onclick = () => { const m = nx.arr % 1440; $('#date').value = isoLocal(dayDate(nxDay)); $('#time').value = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; lastPlan = null; runPlan(); $('#out .jbtn')?.focus(); };
     out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { $('#date').value = isoLocal(dayDate(+b.dataset.day)); $('#time').value = q.mode === 'arr' ? '23:55' : '00:00'; runPlan(); });
-    drawMap(); return;
+    bindFavBtn(); drawMap(); return;
   }
   const arr = q.mode === 'arr', hdD = dLabel(q.day) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : ''), hdV = t('variants', js.length, esc(A.n), esc(B.n));
   status(`${hdD} · ${hdV}`);
   // "ierasties līdz": vēlākā izbraukšana (labākais variants) augšā; agrākie zem tā
   const ord = arr ? [...js.keys()].reverse() : [...js.keys()], dDay = j => Math.floor(j.dep / 1440);
   const seps = js.some(j => dDay(j) !== 0);
-  out.innerHTML = noteHTML + `<h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
+  out.innerHTML = noteHTML + `<div class="rhrow"><h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2>${favBtnHTML()}</div><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
     const j = js[i], pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
     const sep = seps && dDay(j) !== lastD ? `<h3 class="dsep">${t('depOn', dLabel(q.day + dDay(j)))}</h3>` : ''; lastD = dDay(j);
     const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
@@ -205,8 +205,91 @@ function renderPlan() {
     c.querySelector('.tomap').addEventListener('click', toMap);
   });
   // pēc "rādīt vairāk" fokuss uz pirmo jauno variantu (tie vienmēr ir saraksta beigās)
+  bindFavBtn();
   $('#more').onclick = () => { runPlan(true); const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${lastPlan.q.mode === 'arr' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#more')?.focus(); };
   fitJourney();
+}
+
+// ---------- atrašanās vieta ----------
+let fromTouched = false, locState = null;
+function nearestStop(la, lo) {
+  const kx = 111.32 * Math.cos(la * Math.PI / 180);
+  let b = -1, bd = Infinity;
+  for (let i = 0; i < E.nS; i++) {
+    if (!E.wk[i]) continue; // tikai pieturas, kurās tiešām kursē autobusi
+    const dx = (E.lon[i] - lo) * kx, dy = (E.lat[i] - la) * 110.57, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; b = i; }
+  }
+  return [b, Math.sqrt(bd) * 1000];
+}
+const distTxt = m => m < 1000 ? `${num(Math.max(10, Math.round(m / 10) * 10))} m` : `${dec(m / 1000, 1)} km`;
+function renderLoc() {
+  const n = $('#locnote'), st = locState;
+  n.textContent = !st ? '' : st.k === 'locNear' ? t('locNear', N.stops.name[st.s], distTxt(st.m)) : st.k === 'locFar' ? t('locFar', num(Math.round(st.m / 1000))) : t(st.k);
+}
+// auto = klusa noteikšana lapas ielādē (tikai, ja atļauja jau dota)
+function locate(auto) {
+  const btn = $('#locate');
+  if (!navigator.geolocation) { if (!auto) { locState = { k: 'locNone' }; renderLoc(); } return; }
+  btn.setAttribute('aria-busy', 'true');
+  if (!auto) { locState = { k: 'locBusy' }; renderLoc(); }
+  navigator.geolocation.getCurrentPosition(pos => {
+    btn.removeAttribute('aria-busy');
+    if (auto && fromTouched) return;
+    const [s, m] = nearestStop(pos.coords.latitude, pos.coords.longitude);
+    if (s < 0 || m > 30000) { locState = { k: 'locFar', m }; renderLoc(); return; }
+    store.set('geo', true);
+    setPlace('from', places[E.placeOf[s]]); locState = { k: 'locNear', s, m }; renderLoc();
+    if (curView === 'reach') runReach(); else if (curView === 'plan') { lastPlan = null; runPlan(); }
+  }, err => {
+    btn.removeAttribute('aria-busy');
+    if (err.code === 1) store.set('geo', false);
+    locState = auto ? null : { k: err.code === 1 ? 'locDenied' : 'locFail' }; renderLoc();
+  }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+}
+async function autoLocate() {
+  if (!navigator.geolocation) return;
+  let st = null;
+  try { st = (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) {}
+  if (st === 'granted' || (st == null && store.get('geo', false))) locate(true);
+}
+
+// ---------- iecienītie maršruti ----------
+let favs = store.get('favs', []);
+const favList = () => favs.map(f => [findSaved([f[0], f[1]]), findSaved([f[2], f[3]])]);
+const favIdx = (a, b) => favList().findIndex(([x, y]) => x === a && y === b);
+function renderFavs() {
+  const box = $('#favs'), list = favList();
+  box.hidden = curView !== 'plan' || !list.some(([a, b]) => a && b);
+  box.innerHTML = `<h2 class="favh" id="favh">${t('favTitle')}</h2><ul class="favl" aria-labelledby="favh">${list.map(([a, b], i) => a && b ? `<li class="fav"><button type="button" class="fgo" data-f="${i}">${esc(a.n)} → ${esc(b.n)}</button><button type="button" class="fx" data-fx="${i}" aria-label="${esc(t('favRemove', a.n, b.n))}" title="${esc(t('favRemove', a.n, b.n))}">×</button></li>` : '').join('')}</ul>`;
+  box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    const [a, c] = list[+b.dataset.f];
+    fromTouched = true; locState = null; renderLoc();
+    setPlace('from', a); setPlace('to', c); lastPlan = null; runPlan();
+  });
+  box.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.fx;
+    favs.splice(i, 1); store.set('favs', favs); renderFavs(); updFavBtn(); status(t('favRemoved'));
+    (box.querySelectorAll('.fgo')[Math.min(i, favs.length - 1)] || $('#from')).focus();
+  });
+}
+const favBtnHTML = () => `<button type="button" class="btn ghost sm favbtn" id="favbtn"></button>`;
+function updFavBtn() {
+  const b = $('#favbtn');
+  if (!b || !lastPlan) return;
+  const on = favIdx(lastPlan.A, lastPlan.B) >= 0;
+  b.innerHTML = `<span class="st${on ? ' on' : ''}" aria-hidden="true">${on ? '★' : '☆'}</span> ${t(on ? 'favDel' : 'favAdd')}`;
+}
+function bindFavBtn() {
+  const b = $('#favbtn');
+  if (!b) return;
+  updFavBtn();
+  b.onclick = () => {
+    const { A, B } = lastPlan, i = favIdx(A, B);
+    if (i >= 0) favs.splice(i, 1); else favs.unshift([A.n, A.h, B.n, B.h]);
+    favs = favs.slice(0, 12); store.set('favs', favs);
+    renderFavs(); updFavBtn(); status(t(i >= 0 ? 'favRemoved' : 'favAdded'));
+  };
 }
 
 // ---------- sasniedzamība ----------
@@ -420,6 +503,7 @@ function setupMap() {
     pop.style.left = Math.max(6, Math.min(mx - 20, W - 250)) + 'px'; pop.style.top = Math.min(my + 14, H - 110) + 'px';
     pop.querySelectorAll('button').forEach(b => b.onclick = () => {
       pop.hidden = true; setPlace(b.dataset.a, p);
+      if (b.dataset.a === 'from') { fromTouched = true; locState = null; renderLoc(); }
       if (b.dataset.a === 'to' && curView === 'reach') location.hash = '#planotajs';
       if (curView === 'reach') runReach(); else if (sel.from && sel.to) runPlan();
     });
@@ -456,7 +540,7 @@ function show(v) {
   $('#torow').hidden = $('#swap').hidden = v === 'reach'; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = v === 'reach';
   if (v === 'reach') { $('#ltime').dataset.t = 'lTimeDep'; $('#ltime').textContent = t('lTimeDep'); } else setTimeLabel();
   $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
-  $('#pop').hidden = true;
+  $('#pop').hidden = true; renderFavs();
   if (v === 'stats') { renderStats(); return; }
   if (v === 'reach') runReach(); else if (lastPlan) renderPlan(); else runPlan();
 }
@@ -667,7 +751,7 @@ function applyLang() {
 function setLang(l) {
   lang = l; store.set('lang', l); applyLang();
   if (!N) return;
-  relabel(); setPlace('from', sel.from); setPlace('to', sel.to);
+  relabel(); setPlace('from', sel.from); setPlace('to', sel.to); renderLoc();
   $('#feedinfo').textContent = t('feedinfo', dLabel(1), dLabel(N.days - 1));
   statsDone = false; densDraw = null; $('#statsview').innerHTML = '';
   route();
@@ -700,7 +784,9 @@ async function init() {
   if (!sel.to) setPlace('to', places.find(p => p.n === 'Mazsalaca') || places[1]);
   setupAC('from'); setupAC('to');
   $('#planform').addEventListener('submit', e => { e.preventDefault(); lastPlan = null; curView === 'reach' ? runReach() : runPlan(); });
-  $('#swap').onclick = () => { const a = sel.from, b = sel.to; setPlace('from', b); setPlace('to', a); lastPlan = null; runPlan(); };
+  $('#from').addEventListener('input', () => { fromTouched = true; locState = null; renderLoc(); });
+  $('#locate').onclick = () => { fromTouched = false; locate(false); };
+  $('#swap').onclick = () => { fromTouched = true; locState = null; renderLoc(); const a = sel.from, b = sel.to; setPlace('from', b); setPlace('to', a); lastPlan = null; runPlan(); };
   for (const k of ['walk', 'chg', 'hrs']) $('#' + k).addEventListener('change', saveForm);
   document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   $('#loading').hidden = true;
@@ -710,6 +796,7 @@ async function init() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reTheme);
   new MutationObserver(reTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   route();
+  autoLocate();
 }
 init();
 }
