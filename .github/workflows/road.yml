@@ -20,7 +20,7 @@ concurrency:
 jobs:
   road:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,7 +41,13 @@ jobs:
         run: python traffic_data.py --out out/traffic.json
       - name: Ierakstīt zarā road-data (viens commit, vēsture neaug)
         run: |
-          cd out
+          mkdir -p out && cd out
+          # ja kāda datu kopa šoreiz neizdevās, paturam iepriekšējo datni (lapa pati neņem vērā pārāk vecus datus)
+          for f in road traffic; do
+            if [ ! -f "$f.json" ]; then
+              if curl -sf -o "$f.json" "https://raw.githubusercontent.com/${{ github.repository }}/road-data/$f.json"; then echo "$f.json: paturēta iepriekšējā versija"; else rm -f "$f.json"; fi
+            fi
+          done
           ls *.json >/dev/null 2>&1 || { echo "Nav neviena datu faila"; exit 1; }
           git init -q -b road-data
           git config user.name "github-actions[bot]"

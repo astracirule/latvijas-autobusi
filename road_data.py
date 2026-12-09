@@ -7,7 +7,7 @@ API atslēga no vides mainīgā NPP_ROAD_KEY (GitHub Actions: repository secret)
   python road_data.py --file x.xml    # pārveido jau lejupielādētu datni (pārbaudei)
   python road_data.py --out road.json
 """
-import argparse, json, math, os, sys, urllib.request
+import argparse, json, math, os, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
@@ -16,11 +16,19 @@ XSI = "{http://www.w3.org/2001/XMLSchema-instance}type"
 MIN_STEP_M = 200  # punktus, kas tuvāk par šo iepriekšējam, izlaiž (lai fails būtu mazs)
 
 
-def fetch(key):
-    req = urllib.request.Request(API, data=b'{"file_id":"1"}', method="POST",
-                                 headers={"x-api-key": key, "Content-Type": "application/json", "User-Agent": "road-data-script"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return r.read()
+def fetch(key, tries=3):
+    """Lejupielādē datu kopas datni; API reizēm īslaicīgi neatbild, tāpēc mēģina vairākas reizes."""
+    for i in range(tries):
+        req = urllib.request.Request(API, data=b'{"file_id":"1"}', method="POST",
+                                     headers={"x-api-key": key, "Content-Type": "application/json", "User-Agent": "road-data-script"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except Exception as e:
+            print(f"Mēģinājums {i + 1}/{tries} neizdevās: {e}", file=sys.stderr)
+            if i == tries - 1:
+                raise
+            time.sleep(20 * (i + 1))
 
 
 def local(tag):
