@@ -171,7 +171,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .far td{vertical-align:middle}.far td small{display:block}
 .scroll{overflow-x:auto}.tscroll{max-height:420px;overflow:auto}
 .src{color:var(--mut);font-size:14px}
-.foot{max-width:1400px;margin:0 auto;padding:16px max(4vw,16px) 24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;font-size:14px;color:var(--mut)}.foot a{color:var(--ink)}
+.foot{max-width:1400px;margin:0 auto;padding:16px max(4vw,16px) 24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;font-size:14px;color:var(--mut)}.foot a{color:var(--ink)}.foot .fnote{flex:0 0 100%;margin:4px 0 0;font-size:13px;line-height:1.5;padding-right:max(0px,calc(100% - 90ch));box-sizing:border-box}
 .ckstate{margin:6px 0 0;font-size:14px;font-weight:600}.ckh:focus{outline:none}
 .cookie{position:fixed;z-index:50;left:12px;right:12px;bottom:12px;max-width:760px;margin:0 auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0004;padding:16px 18px}
 .ckin{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}.ckin>div:first-child{flex:1 1 320px}
@@ -265,7 +265,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <div class="stats" id="statsview" hidden></div>
 </main>
-<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button></footer>
+<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button><p class="fnote" data-t="footNote">Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotājs neatbild par autobusu kavējumiem.</p></footer>
 <div class="cookie" id="cookie" role="region" aria-labelledby="ckh" hidden>
   <div class="ckin">
     <div><p class="ckh" id="ckh" tabindex="-1" data-t="ckTitle">Vai drīkstam izmantot analītikas sīkdatnes?</p><p class="ckp" data-t="ckText">Ar Tavu piekrišanu, mēs izmantojam Google Analytics, lai uzzinātu, kuras sadaļas vairāk noder. Bez Tavas piekrišanas, analītika netiek ielādēta. Analītikā mēs neredzam Tavu vārdu vai citus datus, kas Tevi tieši identificētu. Savu izvēli vari mainīt jebkurā brīdī.</p><p class="ckstate" id="ckstate" hidden><span id="cknowyes" data-t="ckNowYes">Pašlaik: piekrišana dota.</span><span id="cknowno" data-t="ckNowNo">Pašlaik: piekrišana nav dota.</span></p></div>
