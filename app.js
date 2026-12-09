@@ -329,9 +329,9 @@ function runReach() {
   const cnt = bk.map((b, i) => rows.filter(r => r.t <= b && (i === 0 || r.t > bk[i - 1])).length);
   reachRes = { A, q, H, S: R.S, journeyTo: R.journeyTo };
   const far = rows.sort((a, b) => b.km - a.km).slice(0, 12);
-  status(t('nPlaces', num(rows.length)) + ' ' + t('reachable', H, A.n, dLabel(q.day), hm(q.t0)));
-  out.innerHTML = notes.map(n => `<p class="msg">${n}</p>`).join('') + `<div class="panel" style="margin-top:16px"><h2 class="sr">${t('nPlaces', num(rows.length))}</h2><p class="big" aria-hidden="true">${t('nPlaces', num(rows.length))}</p>
-    <p class="meta">${t('reachable', H, esc(A.n), dLabel(q.day), hm(q.t0))}</p>
+  status(t('nPlaces', num(rows.length)) + ' ' + t('reachable', H, A.n, t('dLoc', dayDate(q.day)), hm(q.t0)));
+  out.innerHTML = notes.map(n => `<p class="msg">${n}</p>`).join('') + `<div class="panel" style="margin-top:16px"><h2 class="rcount">${t('nPlaces', num(rows.length))}</h2>
+    <p class="meta">${t('reachable', H, esc(A.n), t('dLoc', dayDate(q.day)), hm(q.t0))}</p>
     <table><thead><tr><th>${t('travelTime')}</th><th class="n">${t('newPlaces')}</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : t('upTo')}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table><button type="button" class="btn ghost sm tomap" id="rtomap">${t('showMap')}</button></div>
     <h2 class="h3" style="margin-top:20px">${t('farthest')}</h2>
     <table class="far"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n" data-l="${t('arrival').toLowerCase()}">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
@@ -355,7 +355,11 @@ function readCol() {
   col.ramp = dark ? ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac'] : ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7'];
 }
 const px = x => W / 2 + (x - view.cx) * view.sc, py = y => H / 2 + (y - view.cy) * view.sc;
+// ja karte vēl nav redzama (platums 0), tuvinājumu atliek līdz brīdim, kad tā iegūst izmēru
+let pendingFit = null;
 function fitBox(x0, y0, x1, y1, pad = 40) {
+  if (!W) { pendingFit = [x0, y0, x1, y1, pad]; return; }
+  pendingFit = null;
   const dx = Math.max(x1 - x0, 8), dy = Math.max(y1 - y0, 8);
   view.sc = Math.min(Math.max((W - pad * 2) / dx, 0.2), Math.max((H - pad * 2) / dy, 0.2), 60);
   view.cx = (x0 + x1) / 2; view.cy = (y0 + y1) / 2; drawMap();
@@ -466,7 +470,8 @@ function setupMap() {
   const ro = new ResizeObserver(() => {
     DPR = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
     cv.width = W * DPR; cv.height = H * DPR;
-    if (!view.init && W) { view.init = true; fitAll(); } else drawMap();
+    if (W && pendingFit) { view.init = true; fitBox(...pendingFit); }
+    else if (!view.init && W) { view.init = true; fitAll(); } else drawMap();
   });
   ro.observe(cv);
   const ptrs = new Map();
