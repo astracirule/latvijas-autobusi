@@ -378,7 +378,7 @@ function journeyStops(j) {
 }
 function fitJourney() { const j = lastPlan?.js[selJ]; if (j) fitStops(journeyStops(j)); else drawMap(); }
 function label(text, x, y, opt = {}) {
-  ctx.font = `${opt.w || 600} ${opt.size || 13}px Barlow, system-ui, sans-serif`;
+  ctx.font = `${opt.w || 600} ${opt.size || 13}px Inter, system-ui, sans-serif`;
   ctx.lineWidth = 3; ctx.strokeStyle = col.bg; ctx.lineJoin = 'round'; ctx.fillStyle = opt.color || col.ink;
   ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
 }
@@ -432,7 +432,7 @@ function drawMap() {
       ctx.beginPath(); ctx.arc(x, y, t === 'x' ? 6 : 8, 0, 7);
       ctx.fillStyle = t === 'x' ? col.card : col.acc; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = t === 'x' ? col.route : col.bg; ctx.stroke();
-      const nm = N.stops.name[s]; ctx.font = '600 14px Barlow, system-ui, sans-serif';
+      const nm = N.stops.name[s]; ctx.font = '600 14px Inter, system-ui, sans-serif';
       const tw = ctx.measureText(nm).width, left = x + 12 + tw > W - 8;
       ctx.textAlign = left ? 'right' : 'left';
       label(nm, left ? x - 12 : x + 12, y + 4, { size: 14 });
@@ -813,6 +813,7 @@ async function init() {
   new MutationObserver(reTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   route();
   autoLocate();
+  document.fonts?.ready.then(() => { drawMap(); if (densDraw) densDraw(); });
 }
 init();
 }
