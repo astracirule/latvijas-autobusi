@@ -1,0 +1,39 @@
+# Ik pēc ~15 min ielādē LVC ceļu uzturētāju ziņojumus par sliktu ceļa stāvokli (transportdata.gov.lv, CC0)
+# un ieraksta mazu road.json zarā "road-data". Lapa to lasa no raw.githubusercontent.com, tāpēc lapa nav jāpārpublicē.
+# Vajadzīgs repository secret NPP_ROAD_KEY: datu kopas "Slikts autoceļa stāvoklis (Ceļu uzturētāju ziņojumi)" API atslēga.
+name: Ceļa stāvokļa dati
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: road-data
+  cancel-in-progress: false
+
+jobs:
+  road:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ielādēt un pārveidot
+        env:
+          NPP_ROAD_KEY: ${{ secrets.NPP_ROAD_KEY }}
+        run: python road_data.py --out out/road.json
+      - name: Ierakstīt zarā road-data (viens commit, vēsture neaug)
+        run: |
+          cd out
+          git init -q -b road-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add road.json
+          git commit -q -m "Ceļa stāvoklis $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" road-data

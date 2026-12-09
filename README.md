@@ -19,6 +19,21 @@ balstoties uz data.gov.lv datu kopu
   Tā **nav** GPS reāllaika informācija: atvērtu reāllaika datu par reģionālajiem autobusiem nav (data.gov.lv un
   Nacionālajā piekļuves punktā transportdata.gov.lv ir tikai saraksti). Vieta aprēķināta pēc Latvijas laika,
   starp pieturām pa taisnu līniju; kavējumi nav redzami. Pārbaudei var norādīt citu brīdi: `?now=2026-12-09T08:15`.
+- **Slikts ceļa stāvoklis**: LVC ceļu uzturētāju ziņojumi (apledojums, sniegs, dubļi u.c.) no Nacionālā piekļuves punkta
+  [transportdata.gov.lv](https://www.transportdata.gov.lv/lv/card/18e8ab75-4cff-432d-b5cb-f4430b68f49e) (DATEX II, licence CC0).
+  Posmi redzami kartē; plānotājā un sadaļā „Autobusi tagad” reisi, kuru maršruts iet pa šiem posmiem, saņem brīdinājumu
+  par iespējamiem kavējumiem. Reiss skaitās uz posma, ja divas secīgas pieturas ir ≤ 400 m no tā paša posma un
+  attālums starp tām gar posmu atbilst attālumam starp pieturām (lai krustojums neskaitītos).
+
+## Ceļa stāvokļa dati
+[road_data.py](road_data.py) lejupielādē DATEX II datni (~14 MB) caur NPP REST API
+(`POST /api/v1/get/file/download-file`, galvene `x-api-key`, `{"file_id":"1"}`) un pārveido to ~70 KB `road.json`.
+Darbplūsma [.github/workflows/road.yml](.github/workflows/road.yml) to dara ik pēc ~15 min un ieraksta zarā `road-data`
+(viens pārrakstāms commit). Lapa failu lasa no `raw.githubusercontent.com`; lokāli — `data/road.json`
+(`python road_data.py`, ar vides mainīgo `NPP_ROAD_KEY`). Ja dati vecāki par 3 h, brīdinājumi netiek rādīti.
+
+Vajadzīgs repository secret **`NPP_ROAD_KEY`**: datu kopas „Slikts autoceļa stāvoklis (Ceļu uzturētāju ziņojumi)” API atslēga
+no transportdata.gov.lv sadaļas „Abonētās kopas”.
 - **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
 - **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
   noslogotākās un grūti sasniedzamās vietas.
