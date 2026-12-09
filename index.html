@@ -44,8 +44,9 @@ h1{font-size:clamp(26px,3.4vw,40px);display:flex;align-items:center;gap:14px}
 nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:16px auto 0}
 nav a{padding:10px 16px 12px;text-decoration:none;border-radius:8px 8px 0 0;font-weight:600;color:var(--bandink);opacity:.85}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
+.ns{display:none}@media(max-width:600px){.nl{display:none}.ns{display:inline}}
 main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
-@media(max-width:600px){header{padding:10px 16px 0}.hrow{align-items:center}#lang{align-self:center}h1{font-size:19px;gap:10px}.sign{width:32px;height:32px}[data-t=tagline],#feedinfo{display:none}nav{margin-top:10px;flex-wrap:nowrap;overflow-x:auto}nav{gap:2px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{flex:none;padding:9px 7px 11px;white-space:nowrap;font-size:14px}.split{padding-top:14px}}
+@media(max-width:600px){header{padding:10px 16px 0}.hrow{align-items:center}#lang{align-self:center}h1{font-size:19px;gap:10px}.sign{width:32px;height:32px}[data-t=tagline],#feedinfo{display:none}nav{margin-top:10px;flex-wrap:nowrap;overflow-x:auto}nav{gap:2px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{flex:1 1 auto;text-align:center;padding:9px 6px 11px;white-space:nowrap;font-size:14px}.split{padding-top:14px}}
 .split{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px;padding-top:24px}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.mapwrap{position:relative!important;top:0!important;height:60vh!important;aspect-ratio:auto!important;min-height:340px;scroll-margin-top:8px}}
 .panel{background:var(--panel);border-radius:14px;padding:18px}
@@ -176,7 +177,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 [hidden]{display:none!important}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.hb{grid-template-columns:minmax(0,1fr) auto}.hr>:first-child{grid-column:1/-1}.far thead{display:none}.far tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"p p p b" "k a . b";gap:0 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.far td{border:0;padding:0;font-size:15px}.far td:nth-child(1){grid-area:p;font-weight:600}.far td small{display:inline;font-weight:400;margin-left:6px}.far td:nth-child(2){grid-area:k;color:var(--mut)}.far td:nth-child(3){grid-area:a;color:var(--mut)}.far td:nth-child(3)::before{content:"· " attr(data-l) " "}.far td:nth-child(4){grid-area:b}.big{font-size:24px}}
 /* autobusi tagad */
-.bdot,.nowl::before{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--acc);border:1.5px solid #151a24;vertical-align:-1px;margin-right:6px;flex:none}
+.bdot,.nowl::before{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--acc);border:1.5px solid #151a24;vertical-align:-1px;margin-right:6px;flex:none}
 .nowl::before{content:""}.leg .info.nowl{color:var(--ink);font-weight:600}
 .livep .rcount{margin:0 0 4px}.livep .meta{margin:0 0 6px}.livep .f{margin-top:12px}.livep .locrow{margin-top:8px;flex-wrap:wrap}
 .blist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
@@ -185,6 +186,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bbtn{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 14px;border-radius:12px;cursor:pointer;font:inherit;color:inherit}
 .bbtn:focus-visible{outline-offset:-3px}.bbtn .bn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bbtn .km{color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}.bbtn .meta{grid-column:1/-1;font-size:14px}
+.how{margin:0 0 8px;font-size:15px;color:var(--mut)}.how summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}.how p{margin:4px 0 0}
+.mleg>div+div{margin-top:3px}.chip.warn{background:light-dark(#fff1d6,#3a2a08);color:light-dark(#8a4b00,#ffcf70);border:1px solid light-dark(#f0c36a,#7a5a1a)}
+.bmore{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:12px 2px}.bmore .msg{margin:0}
 .rline{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:3px;margin-right:6px}
 .leg .info.roadw,.bdet .roadw,.rbadge{color:light-dark(#8a4b00,#ffcf70);font-weight:600}.roadn{border-left:3px solid light-dark(#0b8fc7,#6fd3ff);padding-left:8px}
 .bdet{padding:0 14px 12px;font-size:15px;color:var(--mut)}.bdet p{margin:0 0 4px}.bdet b{color:var(--ink);font-variant-numeric:tabular-nums}.bdet .tomap{margin-top:6px}
@@ -203,10 +207,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <p class="sub" id="feedinfo"></p>
   </div>
   <nav aria-label="Sadaļas" data-ta="navAria">
-    <a href="#planotajs" data-v="plan" data-t="navPlan">Plānot braucienu</a>
-    <a href="#tagad" data-v="live" data-t="navLive">Autobusi tagad</a>
-    <a href="#sasniedzams" data-v="reach" data-t="navReach">Kur var aizbraukt</a>
-    <a href="#statistika" data-v="stats" data-t="navStats">Statistika</a>
+    <a href="#planotajs" data-v="plan"><span class="nl" data-t="navPlan">Plānot braucienu</span><span class="ns" data-t="navPlanS">Plānot</span></a>
+    <a href="#tagad" data-v="live"><span class="nl" data-t="navLive">Autobusi tagad</span><span class="ns" data-t="navLiveS">Tagad</span></a>
+    <a href="#sasniedzams" data-v="reach"><span class="nl" data-t="navReach">Kur var aizbraukt</span><span class="ns" data-t="navReachS">Kur aizbraukt</span></a>
+    <a href="#statistika" data-v="stats"><span class="nl" data-t="navStats">Statistika</span><span class="ns" data-t="navStatsS">Statistika</span></a>
   </nav>
 </header>
 <main>
@@ -225,14 +229,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
           <label><input type="radio" name="tm" value="dep" checked><span data-t="modeDep">Izbraukt pēc</span></label>
           <label><input type="radio" name="tm" value="arr"><span data-t="modeArr">Ierasties līdz</span></label>
         </fieldset>
-        <div class="two">
+        <div class="two" id="dtrow">
           <div><label for="date" data-t="lDate">Datums</label><input type="date" id="date"></div>
           <div><label for="time" id="ltime" data-t="lTimeDep">Izbraukšanas laiks</label><input type="time" id="time" step="300"></div>
         </div>
         <div id="reachrow" hidden>
           <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>
         </div>
-        <details class="more"><summary data-t="sumTransfer">Pārsēšanās iestatījumi</summary>
+        <details class="more" id="xfer"><summary data-t="sumTransfer">Pārsēšanās iestatījumi</summary>
           <div class="two" style="margin-top:8px">
             <div><label for="walk" data-t="lWalk">Kājām starp pieturām</label><select id="walk"><option value="150" data-t="w150">līdz 150 m</option><option value="500" selected data-t="w500">līdz 500 m</option><option value="1000" data-t="w1000">līdz 1 km</option><option value="2000" data-t="w2000">līdz 2 km</option></select></div>
             <div><label for="chg" data-t="lChg">Laiks pārsēšanai</label><select id="chg"><option value="2" data-t="c2">vismaz 2 min</option><option value="5" selected data-t="c5">vismaz 5 min</option><option value="10" data-t="c10">vismaz 10 min</option><option value="20" data-t="c20">vismaz 20 min</option></select></div>
