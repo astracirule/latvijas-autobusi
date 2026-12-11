@@ -23,6 +23,8 @@
   const banner = $('cookie'), setBtn = $('ckset');
   if (!enabled) { banner.remove(); setBtn.remove(); return; }
 
+  // josla DOM sākumā: ar tastatūru to sasniedz pirmo, nevis tikai pēc visas lapas
+  document.body.prepend(banner);
   const get = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
   const save = v => { try { localStorage.setItem(KEY, JSON.stringify({ v, at: new Date().toISOString() })); } catch (e) {} };
 
@@ -58,16 +60,20 @@
     st.hidden = !c;
     if (c) { $('cknowyes').hidden = c.v !== 'granted'; $('cknowno').hidden = c.v === 'granted'; }
     banner.hidden = false;
+    // fokusēti elementi lapas apakšā nepaliek zem fiksētās joslas
+    requestAnimationFrame(() => { document.documentElement.style.scrollPaddingBottom = banner.offsetHeight + 12 + 'px'; });
     if (fromBtn) $('ckh').focus();
   }
   function choose(v) {
     save(v); apply(v); banner.hidden = true;
-    if (opener) opener.focus();
+    document.documentElement.style.scrollPaddingBottom = '';
+    // fokuss nepazūd uz <body>: atpakaļ uz pogu, ar ko atvēra, vai uz lapas saturu
+    (opener || $('main'))?.focus({ preventScroll: true });
   }
   $('ckyes').onclick = () => choose('granted');
   $('ckno').onclick = () => choose('denied');
   setBtn.onclick = () => open(true);
-  banner.addEventListener('keydown', e => { if (e.key === 'Escape' && opener) { banner.hidden = true; opener.focus(); } });
+  banner.addEventListener('keydown', e => { if (e.key === 'Escape' && opener) { banner.hidden = true; document.documentElement.style.scrollPaddingBottom = ''; opener.focus(); } });
 
   const c = get();
   if (c && (c.v === 'granted' || c.v === 'denied')) apply(c.v); else open(false);

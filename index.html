@@ -229,16 +229,24 @@ details.more summary,.how summary,.leg details summary{min-height:44px;padding:1
 .ferr{margin:6px 2px 0;font-size:14px;font-weight:600;color:light-dark(#b42318,#ff8a80)}
 [aria-invalid=true]{border-color:light-dark(#b42318,#ff8a80)!important}
 .stalen{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 2px 0;padding:10px 12px;border-radius:10px;background:light-dark(#fff6df,#2a2410);font-size:15px}
-#out.stale .res,#out.stale .rhrow,#out.stale .callout,#out.stale .more,#out.stale .msg{opacity:.5}
+#out.stale .res,#out.stale .rhrow,#out.stale .callout,#out.stale .msg{filter:grayscale(1)}#out.stale .jc{border-style:dashed}
 .favmsg{font-size:14px;font-weight:600;color:light-dark(#7a5300,#ffcf70);margin-right:8px;align-self:center}
 .when{font-weight:600;color:light-dark(#1f6b3a,#7ee2a4)}.when.gone{color:light-dark(#b42318,#ff8a80)}
 .sug li.none{display:block;color:var(--mut);cursor:default;white-space:normal}.sug li.none:hover{background:none}
 .skip{position:absolute;left:8px;top:-80px;z-index:100;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--acc);color:var(--accink);font-weight:700;cursor:pointer}.skip:focus{top:8px}
 @media(max-width:480px){.jt{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"big chev" "fare fare" "meta meta"}.jt .big{font-size:25px}.fare{justify-self:start;flex-direction:row;align-items:center;gap:8px}}
-@media(min-width:601px) and (max-width:900px){.split{max-width:680px;margin-inline:auto}}
+@media(min-width:601px) and (max-width:699px){.split{max-width:680px;margin-inline:auto}}
+@media(min-width:700px) and (max-width:900px) and (min-height:501px){.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.mapwrap{position:sticky!important;top:12px!important;height:calc(100vh - 40px)!important;min-height:420px!important;max-height:none}.mapwrap .mob{display:none!important}.tomap{display:none!important}}
 @media(max-height:500px) and (orientation:landscape){header{padding-top:8px}[data-t=tagline],#feedinfo{display:none}h1{font-size:19px}.sign{width:32px;height:32px}nav{margin-top:8px}.mapwrap{height:calc(100vh - 16px)!important;min-height:0!important}}
 @media(max-width:900px){.mapwrap{min-height:340px!important}}
 @media(max-height:500px) and (orientation:landscape){.mapwrap{min-height:0!important}}
+.rline.dash{background:repeating-linear-gradient(90deg,var(--c) 0 6px,transparent 6px 10px)}
+.fav .fgo{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25;padding-block:6px}
+.pop{padding-right:40px}.pclose{position:absolute;top:0;right:0;width:40px;height:40px;border:0;background:none;font-size:20px;line-height:1;color:var(--mut);cursor:pointer;border-radius:0 10px 0 10px}.pclose:hover{background:var(--panel);color:var(--ink)}
+.gonebox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.gonebox p{margin:0}
+.info.hub{color:var(--mut)}
+main:focus,#map:focus{outline:none}
+@media(max-width:600px){nav a{font-size:15px;padding:10px 8px 12px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -260,7 +268,7 @@ details.more summary,.how summary,.leg details summary{min-height:44px;padding:1
     <a href="#statistika" data-v="stats"><span class="nl" data-t="navStats">Statistika</span><span class="ns" data-t="navStatsS">Statistika</span></a>
   </nav>
 </header>
-<main>
+<main id="main" tabindex="-1">
   <div id="loading" class="loading"><p id="ltext" data-t="loading">Ielādē kustības sarakstu…</p><div class="bar" role="progressbar" id="lprog" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="ltext"><i id="lbar"></i></div></div>
 
   <div class="split" id="appview" hidden>
@@ -295,7 +303,7 @@ details.more summary,.how summary,.leg details summary{min-height:44px;padding:1
       <div id="out"></div>
     </section>
     <div class="mapwrap" id="mapwrap">
-      <canvas id="map" role="img" aria-describedby="mapdesc" data-ta="mapAria" aria-label="Latvijas autobusu pieturu karte"></canvas>
+      <canvas id="map" tabindex="-1" role="img" aria-describedby="mapdesc" data-ta="mapAria" aria-label="Latvijas autobusu pieturu karte"></canvas>
       <p id="mapdesc" class="sr" data-t="mapDesc"></p>
       <div class="maphint" id="maphint" hidden data-t="twoFingers"></div>
       <div class="mtools"><button id="ztolist" class="mob" data-ta="backToList" aria-label="Atpakaļ uz sarakstu" title="Atpakaļ uz sarakstu">↑</button><button id="zin" data-ta="zin" aria-label="Pietuvināt">+</button><button id="zout" data-ta="zout" aria-label="Attālināt">−</button><button id="zfit" data-ta="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
