@@ -25,7 +25,7 @@
 <meta name="claude:search" content="Latvijas starppilsētu un vietējās nozīmes autobusu maršrutu plānotājs, kas no atvērtajiem kustības saraksta datiem atrod braucienus ar pārsēšanos, arī uz mazāk apdzīvotām vietām. Lietotājs izvēlas sākuma un galamērķa pieturu, datumu un laiku, redz brauciena variantus ar biļešu cenām un līniju uz zīmētas pieturu kartes, var apskatīt, kur var aizbraukt dažu stundu laikā. Ietver arī statistiku par reisiem, pārvadātājiem, pieturām un biļešu cenām. Līdzīgs autoostas sarakstu tablo un ceļu atlantam. Pieejams latviešu un angļu valodā (Latvia bus trip planner, timetable statistics).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Merriweather:wght@700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: praktisks ceļotāja rīks, mierīgs un precīzs, kā labs autoostas saraksts.
    IDEA: autoostas tablo + ceļu atlants: lielie izbraukšanas laiki, numurētas līnijas.
@@ -213,10 +213,37 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .leg .info.roadw,.bdet .roadw,.rbadge{color:light-dark(#8a4b00,#ffcf70);font-weight:600}.roadn{border-left:3px solid light-dark(#0b8fc7,#6fd3ff);padding-left:8px}
 .bdet{padding:0 14px 12px;font-size:15px;color:var(--mut)}.bdet p{margin:0 0 4px}.bdet b{color:var(--ink);font-variant-numeric:tabular-nums}.bdet .tomap{margin-top:6px}
 @media(prefers-reduced-motion:no-preference){.jc{transition:box-shadow .15s}}
+
+/* --- UX vērtējuma 1. kārtas labojumi --- */
+:root{--fline:light-dark(#7c8699,#62708c)}
+main{min-height:calc(100vh - 150px)}#feedinfo{min-height:1.55em}
+.f input,.f select,.fbdlg textarea{border-color:var(--fline)}.seg{border-color:var(--fline)}
+.f .seg label:has(input:checked){background:light-dark(#ffffff,#2c3d61);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--fline)}
+.callout{border-left:0;background:light-dark(#fff6df,#2a2410)}.roadn{border-left:0;padding-left:0}
+nav a{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+.linkbtn{min-height:44px}.fav button{min-height:44px}.fav .fx{min-width:44px}
+details.more summary,.how summary,.leg details summary{min-height:44px;padding:10px 0;box-sizing:border-box}
+.foot a{display:inline-block;padding:12px 0}
+.fav .fgo{max-width:min(380px,calc(100vw - 120px))}
+.mleg{font-size:13px}.mleg small{font-size:12px}
+.ferr{margin:6px 2px 0;font-size:14px;font-weight:600;color:light-dark(#b42318,#ff8a80)}
+[aria-invalid=true]{border-color:light-dark(#b42318,#ff8a80)!important}
+.stalen{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 2px 0;padding:10px 12px;border-radius:10px;background:light-dark(#fff6df,#2a2410);font-size:15px}
+#out.stale .res,#out.stale .rhrow,#out.stale .callout,#out.stale .more,#out.stale .msg{opacity:.5}
+.favmsg{font-size:14px;font-weight:600;color:light-dark(#7a5300,#ffcf70);margin-right:8px;align-self:center}
+.when{font-weight:600;color:light-dark(#1f6b3a,#7ee2a4)}.when.gone{color:light-dark(#b42318,#ff8a80)}
+.sug li.none{display:block;color:var(--mut);cursor:default;white-space:normal}.sug li.none:hover{background:none}
+.skip{position:absolute;left:8px;top:-80px;z-index:100;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--acc);color:var(--accink);font-weight:700;cursor:pointer}.skip:focus{top:8px}
+@media(max-width:480px){.jt{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"big chev" "fare fare" "meta meta"}.jt .big{font-size:25px}.fare{justify-self:start;flex-direction:row;align-items:center;gap:8px}}
+@media(min-width:601px) and (max-width:900px){.split{max-width:680px;margin-inline:auto}}
+@media(max-height:500px) and (orientation:landscape){header{padding-top:8px}[data-t=tagline],#feedinfo{display:none}h1{font-size:19px}.sign{width:32px;height:32px}nav{margin-top:8px}.mapwrap{height:calc(100vh - 16px)!important;min-height:0!important}}
+@media(max-width:900px){.mapwrap{min-height:340px!important}}
+@media(max-height:500px) and (orientation:landscape){.mapwrap{min-height:0!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<button type="button" class="skip" id="skip" data-t="skipLink">Pāriet uz plānotāju</button>
 <header>
   <div class="hrow">
     <div class="htitle">
@@ -241,9 +268,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <form class="panel f" id="planform" autocomplete="off" novalidate>
         <div id="favs" class="favs" hidden></div>
         <div class="od">
-          <div class="ac" id="fromrow"><label for="from" data-t="lFrom">No</label><input id="from" aria-autocomplete="list" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul>
+          <div class="ac" id="fromrow"><label for="from" data-t="lFrom">No</label><input id="from" spellcheck="false" autocapitalize="off" aria-autocomplete="list" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul>
             <div class="locrow"><button type="button" class="linkbtn" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg><span data-t="locBtn">Mana atrašanās vieta</span></button><span id="locnote" class="locnote" aria-live="polite"></span><button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button></div></div>
-          <div class="ac" id="torow"><label for="to" data-t="lTo">Uz</label><input id="to" aria-autocomplete="list" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
+          <div class="ac" id="torow"><label for="to" data-t="lTo">Uz</label><input id="to" spellcheck="false" autocapitalize="off" aria-autocomplete="list" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
         </div>
         <fieldset class="seg" id="tmode"><legend data-t="modeLegend">Laika izvēle</legend>
           <label><input type="radio" name="tm" value="dep" checked><span data-t="modeDep">Izbraukt pēc</span></label>
@@ -295,7 +322,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </dialog>
 <div class="cookie" id="cookie" role="region" aria-labelledby="ckh" hidden>
   <div class="ckin">
-    <div><p class="ckh" id="ckh" tabindex="-1" data-t="ckTitle">Vai drīkstam izmantot analītikas sīkdatnes?</p><p class="ckp" data-t="ckText">Ar Tavu piekrišanu, mēs izmantojam Google Analytics, lai uzzinātu, kuras sadaļas vairāk noder. Bez Tavas piekrišanas, analītika netiek ielādēta. Analītikā mēs neredzam Tavu vārdu vai citus datus, kas Tevi tieši identificētu. Savu izvēli vari mainīt jebkurā brīdī.</p><p class="ckstate" id="ckstate" hidden><span id="cknowyes" data-t="ckNowYes">Pašlaik: piekrišana dota.</span><span id="cknowno" data-t="ckNowNo">Pašlaik: piekrišana nav dota.</span></p></div>
+    <div><p class="ckh" id="ckh" tabindex="-1" data-t="ckTitle">Vai drīkstam izmantot analītikas sīkdatnes?</p><p class="ckp" data-t="ckText">Ar Tavu piekrišanu mēs izmantojam Google Analytics, lai uzzinātu, kuras sadaļas vairāk noder. Bez Tavas piekrišanas analītika netiek ielādēta. Analītikā mēs neredzam Tavu vārdu vai citus datus, kas Tevi tieši identificētu. Savu izvēli vari mainīt jebkurā brīdī.</p><p class="ckstate" id="ckstate" hidden><span id="cknowyes" data-t="ckNowYes">Pašlaik: piekrišana dota.</span><span id="cknowno" data-t="ckNowNo">Pašlaik: piekrišana nav dota.</span></p></div>
     <div class="ckb"><button type="button" class="btn ckbtn" id="ckno" data-t="ckNo">Atteikties</button><button type="button" class="btn ckbtn" id="ckyes" data-t="ckYes">Piekrītu</button></div>
   </div>
 </div>
