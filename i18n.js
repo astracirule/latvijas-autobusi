@@ -1,6 +1,8 @@
 /* Lapas teksti latviešu un angļu valodā. Funkcijas saņem jau formatētas un HTML-drošas vērtības. */
 // latviešu skaitļa saskaņojums: 1, 21, 31… (bet ne 11) — vienskaitlis; skaitlis var būt jau formatēts ("1 234")
 const lv1 = n => { const k = +String(n).replace(/\D/g, ''); return k % 10 === 1 && k % 100 !== 11; };
+// pilsētu nosaukumi pēc „no”/„pie” (ģenitīvs; daudzskaitlinieki — datīvs)
+const LV_NO = { 'Rīga': 'Rīgas', 'Daugavpils': 'Daugavpils', 'Liepāja': 'Liepājas', 'Jelgava': 'Jelgavas', 'Ventspils': 'Ventspils', 'Rēzekne': 'Rēzeknes', 'Valmiera': 'Valmieras', 'Jēkabpils': 'Jēkabpils', 'Cēsis': 'Cēsīm', 'Kuldīga': 'Kuldīgas', 'Madona': 'Madonas', 'Alūksne': 'Alūksnes', 'Talsi': 'Talsiem', 'Saldus': 'Saldus', 'Bauska': 'Bauskas', 'Krāslava': 'Krāslavas', 'Ludza': 'Ludzas', 'Gulbene': 'Gulbenes', 'Valka': 'Valkas', 'Balvi': 'Balviem', 'Limbaži': 'Limbažiem', 'Tukums': 'Tukuma', 'Preiļi': 'Preiļiem', 'Aizkraukle': 'Aizkraukles', 'Dobele': 'Dobeles', 'Sigulda': 'Siguldas', 'Ogre': 'Ogres' };
 const I18N = {
   lv: {
     locale: 'lv-LV', htmlLang: 'lv', switchTo: 'EN', switchAria: 'Switch to English',
@@ -20,7 +22,7 @@ const I18N = {
     liveNone: 'Pēc saraksta šobrīd neviens autobuss nav ceļā.', liveNoMatch: 'Neviens ceļā esošs autobuss neatbilst meklētajam.',
     liveOut: 'Šodiena nav kustības saraksta periodā.',
     liveLegend: 'Autobuss pēc saraksta',
-    liveBetween: (a, b, tm) => `brauc uz ${b}, pienāk ${tm}`, liveAtStop: (a, tm) => `pieturā ${a}, atiet ${tm}`,
+    liveBetween: (a, b, tm) => `nākamā pietura ${b}, pienāk ${tm}`, liveAtStop: (a, tm) => `pieturā ${a}, atiet ${tm}`,
     liveTrip: (a, d, b, r) => `${a} ${d} → ${b} ${r}`,
     nowLeg: w => `Tagad pēc saraksta: ${w}`,
     roadWarn: (c, a, b, more) => `Ceļu uzturētāji ziņo: ${c} posmā ${a} – ${b}${more ? ` un vēl ${more} ${more % 10 === 1 && more % 100 !== 11 ? 'vietā' : 'vietās'}` : ''}. Iespējami kavējumi.`,
@@ -76,7 +78,7 @@ const I18N = {
     fbEmpty: "Lūdzu, uzraksti ieteikumu.",
     fbBadMail: "E-pasta adrese neizskatās pareiza.",
     fbErr: "Neizdevās nosūtīt. Lūdzu, mēģini vēlreiz vēlāk.",
-    footNote: 'Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotājs neatbild par autobusu kavējumiem.',
+    footNote: 'Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotāja neatbild par autobusu kavējumiem.',
     footSrc: (a, d) => `Dati: ${a} · atjaunināti ${d}`, ckNowYes: 'Pašlaik: piekrišana dota.', ckNowNo: 'Pašlaik: piekrišana nav dota.', favToggle: 'Iecienītais maršruts',
     WD: ['svētdiena', 'pirmdiena', 'otrdiena', 'trešdiena', 'ceturtdiena', 'piektdiena', 'sestdiena'],
     dLoc: x => `${['svētdien', 'pirmdien', 'otrdien', 'trešdien', 'ceturtdien', 'piektdien', 'sestdien'][x.getDay()]}, ${x.getDate()}. ${['janvārī', 'februārī', 'martā', 'aprīlī', 'maijā', 'jūnijā', 'jūlijā', 'augustā', 'septembrī', 'oktobrī', 'novembrī', 'decembrī'][x.getMonth()]}`,
@@ -90,7 +92,10 @@ const I18N = {
     pickDest: 'Izvēlies galamērķi no saraksta.',
     staleNote: 'Meklēšanas dati ir mainīti — rezultāti zemāk atbilst iepriekšējam meklējumam.',
     staleBtn: 'Meklēt vēlreiz',
-    allGone: 'Šodien šos reisus vairs nepaspēsi — visi jau ir aizbraukuši.', allGoneBtn: 'Rādīt tos pašus rīt', allGoneLast: 'Rītdiena vairs nav kustības sarakstā — izvēlies vēlāku laiku.',
+    allGone: 'Šodien šos reisus vairs nepaspēsi — visi jau ir aizbraukuši.', allGoneBtn: (tm, d) => tm ? `Rādīt reisus rīt (${d})` : `Rādīt nākamo kursēšanas dienu (${d})`, allGoneLast: 'Tuvāko divu nedēļu laikā šo braucienu vairs nevar veikt.',
+    nightAll: s => `Visos variantos nakts jāpavada pārsēšanās vietā „${s}”. Ērtāk var būt izbraukt no rīta.`, nightBtn: d => `Rādīt braucienus, kas sākas ${d}`, nightChip: s => `nakts pārsēšanās: ${s}`,
+    nearCity: (km, c) => km < 3 ? `pie ${LV_NO[c] || c}` : `${km} km no ${LV_NO[c] || c}`,
+    dtNote: (x, tm) => `${I18N.lv.dLoc(x)}, plkst. ${tm}`,
     hubDist: (d, b) => `${d} no „${b}”`, aoNote: '',
     liveEnded: (r, b) => `Reiss ${r} ir galapunktā „${b}” — tas vairs nav ceļā.`, popClose: 'Aizvērt',
     gone: 'jau aizbraucis',
@@ -101,7 +106,7 @@ const I18N = {
     pickBoth: 'Izvēlies sākuma un galamērķa pieturu no saraksta.', pickStart: 'Izvēlies sākuma pieturu.',
     range: (a, b) => `Kustības saraksts pieejams no ${a} līdz ${b}.`, dateOut: 'Datums ārpus kustības saraksta perioda.',
     walkLeg: (m, to, w) => `Kājām ${m} m līdz pieturai „${to}”, ~${w} min`,
-    transferWait: d => `Pārsēšanās, gaidīšana ${d}`, ticket: 'Biļete: ',
+    transferWait: (d, a, night) => `Pārsēšanās: ierodies ${a}, gaidi ${d}${night ? ' — nakts pārsēšanās' : ''}`, ticket: 'Biļete: ',
     commercial: 'komercreiss, cenu datos nav — to nosaka pārvadātājs', legNoPrice: 'cena datos nav norādīta',
     stopsDur: (n, d) => `${n} ${lv1(n) ? 'pietura' : 'pieturas'}, ${d}`, nonstop: d => `${d}, bez starppieturām`,
     noConn: (a, b, t, d) => `No „${a}” uz „${b}” pēc ${t} (${d}) un nākamajā dienā savienojums netika atrasts.`,
@@ -114,7 +119,7 @@ const I18N = {
     priceNote: 'Cenas — pēc data.gov.lv tarifiem, pilna biļete katram reisam atsevišķi, bez atlaidēm.',
     more: 'Rādīt vēlākus variantus',
     nPlaces: n => `${n} ${lv1(n) ? 'vieta' : 'vietas'}`,
-    reachable: (h, a, d, t) => `sasniedzamas ${h} ${h === 1 ? 'stundas' : 'stundu'} laikā no „${a}”, izbraucot ${d}, pēc ${t}.`,
+    reachable: (h, a, d, t, n) => `${n != null && lv1(n) ? 'sasniedzama' : 'sasniedzamas'} ${h} ${h === 1 ? 'stundas' : 'stundu'} laikā no „${a}”, izbraucot ${d}, pēc ${t}.`,
     travelTime: 'Brauciena laiks', newPlaces: 'Jaunas vietas', upTo: 'līdz ', farthest: 'Tālākās sasniedzamās vietas',
     place: 'Vieta', distance: 'Attālums', arrival: 'Ierašanās', routeBtn: 'Maršruts',
     clickMap: 'Uzklikšķini uz kartes punkta, lai redzētu maršrutu līdz tam.',
@@ -243,7 +248,10 @@ const I18N = {
     pickDest: 'Choose a destination from the list.',
     staleNote: 'The search fields have changed — the results below are for the previous search.',
     staleBtn: 'Search again',
-    allGone: 'You can no longer catch these buses today — they have all left.', allGoneBtn: 'Show the same trip tomorrow', allGoneLast: 'Tomorrow is outside the timetable — choose a later time.',
+    allGone: 'You can no longer catch these buses today — they have all left.', allGoneBtn: (tm, d) => `Show trips ${d}`, allGoneLast: 'This trip doesn’t run again in the next two weeks.',
+    nightAll: s => `Every option includes an overnight wait at “${s}”. Leaving in the morning may be easier.`, nightBtn: d => `Show trips starting ${d}`, nightChip: s => `overnight at ${s}`,
+    nearCity: (km, c) => km < 3 ? `near ${c}` : `${km} km from ${c}`,
+    dtNote: (x, tm) => `${I18N.en.WD[x.getDay()]} ${x.getDate()} ${I18N.en.MON[x.getMonth()]}, ${tm}`,
     hubDist: (d, b) => `${d} from “${b}”`, aoNote: 'AO = bus station',
     liveEnded: (r, b) => `Trip ${r} has reached “${b}” and is no longer on the road.`, popClose: 'Close',
     gone: 'already left',
@@ -254,7 +262,7 @@ const I18N = {
     pickBoth: 'Choose a start and a destination from the list.', pickStart: 'Choose a starting stop.',
     range: (a, b) => `The timetable covers ${a} to ${b}.`, dateOut: 'The date is outside the timetable period.',
     walkLeg: (m, to, w) => `Walk ${m} m to “${to}”, ~${w} min`,
-    transferWait: d => `Change, wait ${d}`, ticket: 'Ticket: ',
+    transferWait: (d, a, night) => `Change: arrive ${a}, wait ${d}${night ? ' — overnight' : ''}`, ticket: 'Ticket: ',
     commercial: 'commercial service: the price isn’t in the data, the operator sets it', legNoPrice: 'price not listed in the data',
     stopsDur: (n, d) => `${n} stops, ${d}`, nonstop: d => `${d}, no stops in between`,
     noConn: (a, b, t, d) => `No connection found from “${a}” to “${b}” after ${t} (${d}) or on the following day.`,

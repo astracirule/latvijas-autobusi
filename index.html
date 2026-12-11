@@ -247,6 +247,13 @@ details.more summary,.how summary,.leg details summary{min-height:44px;padding:1
 .info.hub{color:var(--mut)}
 main:focus,#map:focus{outline:none}
 @media(max-width:600px){nav a{font-size:15px;padding:10px 8px 12px}}
+.favs{margin-top:14px}.favs .favl{margin:0;padding:0 0 2px;scroll-padding-inline:0}
+.dtnote{margin:6px 2px 0;font-size:14px}.info.longw{font-weight:600}
+.rsteps{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}.rsteps span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.rsteps i{display:inline-block;width:14px;height:14px;border-radius:3px}
+.cgrid>.card{display:flex;flex-direction:column}.cgrid>.card>.tscroll:last-child{flex:1 1 0;min-height:360px;max-height:none}
+@media(max-width:520px){.mleg{font-size:12px;padding:6px 8px;max-width:calc(100% - 78px)}.mleg small{font-size:11px}}
+@media(min-width:700px) and (max-width:900px) and (min-height:501px){.mapwrap{height:min(calc(100vh - 40px),max(440px,64vw))!important}}
+@media(min-width:700px) and (max-height:500px) and (orientation:landscape){.split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}.mapwrap{position:sticky!important;top:8px!important;align-self:start;height:calc(100vh - 16px)!important}.mapwrap .mob{display:none!important}.tomap{display:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -274,7 +281,6 @@ main:focus,#map:focus{outline:none}
   <div class="split" id="appview" hidden>
     <section>
       <form class="panel f" id="planform" autocomplete="off" novalidate>
-        <div id="favs" class="favs" hidden></div>
         <div class="od">
           <div class="ac" id="fromrow"><label for="from" data-t="lFrom">No</label><input id="from" spellcheck="false" autocapitalize="off" aria-autocomplete="list" data-tp="phFrom" placeholder="Pieturas vai vietas nosaukums" role="combobox" aria-expanded="false" aria-controls="from-l"><ul class="sug" id="from-l" role="listbox" hidden></ul>
             <div class="locrow"><button type="button" class="linkbtn" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg><span data-t="locBtn">Mana atrašanās vieta</span></button><span id="locnote" class="locnote" aria-live="polite"></span><button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button></div></div>
@@ -288,6 +294,7 @@ main:focus,#map:focus{outline:none}
           <div><label for="date" data-t="lDate">Datums</label><input type="date" id="date"></div>
           <div><label for="time" id="ltime" data-t="lTimeDep">Izbraukšanas laiks</label><input type="time" id="time" step="300"></div>
         </div>
+        <p class="meta dtnote" id="dtnote" aria-live="polite"></p>
         <div id="reachrow" hidden>
           <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>
         </div>
@@ -299,6 +306,7 @@ main:focus,#map:focus{outline:none}
         </details>
         <button class="btn" id="go" type="submit">Meklēt braucienu</button>
       </form>
+      <div id="favs" class="favs" hidden></div>
       <p id="status" class="sr" role="status" aria-live="polite"></p>
       <div id="out"></div>
     </section>
@@ -315,7 +323,7 @@ main:focus,#map:focus{outline:none}
 
   <div class="stats" id="statsview" hidden></div>
 </main>
-<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="fbopen" data-t="fbOpen" hidden>Ieteikt uzlabojumu</button><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button><p class="fnote" data-t="footNote">Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotājs neatbild par autobusu kavējumiem.</p></footer>
+<footer class="foot"><span id="footsrc"></span><button type="button" class="linkbtn" id="fbopen" data-t="fbOpen" hidden>Ieteikt uzlabojumu</button><button type="button" class="linkbtn" id="ckset" data-t="ckSettings">Sīkdatņu iestatījumi</button><p class="fnote" data-t="footNote">Lapā izmantoti publiski pieejami atvērtie dati (data.gov.lv, transportdata.gov.lv). Autobusu atrašanās vieta ir aprēķināta pēc kustības saraksta, bet ceļa stāvokļa un satiksmes dati tiek atjaunoti ar nelielu nobīdi, tāpēc tie var atšķirties no faktiskās situācijas. Lapas veidotāja neatbild par autobusu kavējumiem.</p></footer>
 <dialog class="fbdlg" id="fbdlg" aria-labelledby="fbh">
   <form id="fbform" novalidate>
     <h2 id="fbh" data-t="fbTitle">Ieteikums lapas uzlabošanai</h2>
