@@ -250,10 +250,11 @@ main:focus,#map:focus{outline:none}
 .favs{margin-top:14px}.favs .favl{margin:0;padding:0 0 2px;scroll-padding-inline:0}
 .dtnote{margin:6px 2px 0;font-size:14px}.info.longw{font-weight:600}
 .rsteps{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}.rsteps span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.rsteps i{display:inline-block;width:14px;height:14px;border-radius:3px}
-.cgrid>.card{display:flex;flex-direction:column}.cgrid>.card>.tscroll:last-child{flex:1 1 0;min-height:360px;max-height:none}
 @media(max-width:520px){.mleg{font-size:12px;padding:6px 8px;max-width:calc(100% - 78px)}.mleg small{font-size:11px}}
 @media(min-width:700px) and (max-width:900px) and (min-height:501px){.mapwrap{height:min(calc(100vh - 40px),max(440px,64vw))!important}}
 @media(min-width:700px) and (max-height:500px) and (orientation:landscape){.split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}.mapwrap{position:sticky!important;top:8px!important;align-self:start;height:calc(100vh - 16px)!important}.mapwrap .mob{display:none!important}.tomap{display:none!important}}
+.favbtn[aria-pressed=true]{background:light-dark(#fff1cc,#3a2c08);border-color:light-dark(#d99a00,#ffb81c)}.favbtn[aria-pressed=true] svg{stroke:light-dark(#7a4f00,#ffd36b)}.favbtn svg{width:22px;height:22px}
+#raret tr[hidden]{display:none}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>

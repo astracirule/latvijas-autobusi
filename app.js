@@ -161,7 +161,14 @@ function arrDefault() {
   const n = rigaNow(), q = query();
   if (q.day !== n.day || q.tA > n.m + 60) return;
   const m = Math.min(23 * 60 + 55, Math.ceil((n.m + 180) / 30) * 30);
-  $('#time').value = hhmm(m); dtNote();
+  arrAuto = { from: $('#time').value, to: hhmm(m) };
+  $('#time').value = arrAuto.to; dtNote();
+}
+// atpakaļ uz "Izbraukt pēc": ja laiku iestatīja lapa (nevis lietotājs), atjauno iepriekšējo izbraukšanas laiku
+let arrAuto = null;
+function depRestore() {
+  if (tmode() === 'dep' && arrAuto && $('#time').value === arrAuto.to) { $('#time').value = arrAuto.from; dtNote(); }
+  if (tmode() === 'dep') arrAuto = null;
 }
 function setTimeLabel() { const l = $('#ltime'); l.dataset.t = tmode() === 'arr' ? 'lTimeArr' : 'lTimeDep'; l.textContent = t(l.dataset.t); }
 function saveForm() {
@@ -198,7 +205,8 @@ function runPlan(more) {
 }
 
 // pārsēšanās pāri pusnaktij (vai garāk par 6 h): jāpavada nakts pārsēšanās vietā
-const nightX = (a, b) => Math.floor(a.arr / 1440) !== Math.floor(b.dep / 1440) || b.dep - a.arr >= 360;
+// nakts: gaidīšana ≥ 2 h, kas šķērso pusnakti vai pārklāj laiku 00:00–05:00; vai jebkura ≥ 6 h
+const nightX = (a, b) => { const w = b.dep - a.arr, d = Math.floor(a.arr / 1440); return w >= 360 || (w >= 120 && (Math.floor(b.dep / 1440) !== d || a.arr % 1440 < 300)); };
 const jNight = j => { let p = null; for (const L of j.legs) if (L.type === 'ride') { if (p && nightX(p, L)) return N.stops.name[L.from]; p = L; } return null; };
 // "… un apkārtne": ja brauciens sākas/beidzas citā pieturā, parāda, cik tālu tā ir no autoostas
 const hubNote = (P, s) => { if (!P?.ext || P.a == null || s === P.a) return ''; const m = E.dist(P.a, s); return m < 150 ? '' : `<div class="info hub">${t('hubDist', distTxt(m), esc(P.base))}</div>`; };
@@ -217,7 +225,7 @@ function legHTML(L, prev, hub = '') {
     <div class="info nowl" data-trip="${L.trip}" data-sd="${lastPlan.q.day + L.off}" data-k2="${L.k2}" hidden></div>
     <div class="info roadw" data-trip="${L.trip}" data-k1="${L.k1}" data-k2="${L.k2}" data-at="${lastPlan.q.day * 1440 + L.dep}" hidden></div>
     ${E.hasFares() ? `<div class="info">${t('ticket')}${(c => c != null ? `<b class="price">${eur(c)}</b>` : /^K/.test(R[0]) ? t('commercial') : t('legNoPrice'))(E.legPrice(L.trip, L.k1, L.k2))}</div>` : ''}
-    ${mid.length ? `<details><summary>${t('stopsDur', L.k2 - L.k1, dur(L.arr - L.dep))}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${t('nonstop', dur(L.arr - L.dep))}</div>`}
+    ${mid.length ? `<details><summary>${t('stopsDur', L.k2 - L.k1 - 1, dur(L.arr - L.dep))}</summary><ol>${mid.join('')}</ol></details>` : `<div class="info">${t('nonstop', dur(L.arr - L.dep))}</div>`}
   </div></li>`;
 }
 // nākamā diena (sākot ar d0), kurā no A uz B tiešām var aizbraukt; t = pirmā brauciena izbraukšana tajā dienā
@@ -293,7 +301,7 @@ function renderPlan() {
   updNowLegs(); updRoadLegs(); fitJourney();
 }
 
-const longDate = d => d.toLocaleDateString(t('locale'), { day: 'numeric', month: 'long', year: 'numeric' });
+const longDate = d => t('longDate', d);
 function footSrc() {
   if (!ST) return;
   const d = new Date(ST.built + 'T12:00:00');
@@ -304,6 +312,14 @@ function footSrc() {
 function focusOut() {
   const h = $('#out h2') || $('#out .ct');
   if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); }
+}
+// platā ekrānā: ja rezultātu virsraksts ir zem redzamās daļas, ieritina to skatā un pārliek fokusu
+function revealWide() {
+  const h = $('#out h2') || $('#out .ct');
+  if (!h || h.getBoundingClientRect().top < innerHeight - 120) return;
+  h.style.scrollMarginTop = '12px';
+  h.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  h.tabIndex = -1; h.focus({ preventScroll: true });
 }
 function reveal() {
   if (!matchMedia('(max-width: 900px)').matches) return false;
@@ -394,7 +410,9 @@ function bindFavBtn() {
     const { A, B } = lastPlan, i = favIdx(A, B);
     if (i >= 0) favs.splice(i, 1); else favs.unshift([A.n, A.h, B.n, B.h]);
     favs = favs.slice(0, 12); store.set('favs', favs);
+    const y0 = b.getBoundingClientRect().top;
     renderFavs(); updFavBtn(); status(t(i >= 0 ? 'favRemoved' : 'favAdded'));
+    const dy = b.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) window.scrollBy(0, dy); // iecienīto rinda virs rezultātiem nedrīkst aizbīdīt pogu no kursora
     let m = b.parentNode.querySelector('.favmsg');
     if (!m) { m = document.createElement('span'); m.className = 'favmsg'; m.setAttribute('aria-hidden', 'true'); b.before(m); }
     m.textContent = t(i >= 0 ? 'favRemovedS' : 'favAddedS'); clearTimeout(m._t); m._t = setTimeout(() => { m.textContent = ''; }, 2500);
@@ -429,11 +447,11 @@ function runReach() {
     <p class="meta">${t('reachable', H, esc(A.n), t('dLoc', dayDate(q.day)), hm(q.t0), rows.length)}</p>
     <table><thead><tr><th>${t('travelTime')}</th><th class="n">${t('newPlaces')}</th></tr></thead><tbody>${bk.map((b, i) => `<tr><td>${i ? dur(bk[i - 1]) + ' – ' : t('upTo')}${dur(b)}</td><td class="n">${num(cnt[i])}</td></tr>`).join('')}</tbody></table><button type="button" class="btn ghost sm tomap" id="rtomap">${t('showMap')}</button></div>
     <h2 class="h3" style="margin-top:20px">${t('farthest')}</h2>
-    <table class="far"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n" data-l="${t('arrival').toLowerCase()}">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
+    <table class="far"><thead><tr><th>${t('place')}</th><th class="n">${t('distance')}</th><th class="n">${t('arrival')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${far.map(r => `<tr><td>${esc(places[r.p].n)}<small class="meta">${esc(places[r.p].h)}</small></td><td class="n">${Math.round(r.km)} km</td><td class="n" data-l="${t('arrival').toLowerCase()}">${hm(R.S[r.s])}</td><td><button class="btn ghost sm" data-p="${r.p}" aria-label="${esc(t('routeTo', places[r.p].n))}">${t('routeBtn')}</button></td></tr>`).join('')}</tbody></table>
     <p class="msg">${t('clickMap')}</p>`;
   $('#rtomap').onclick = toMap;
   out.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPlace('to', places[+b.dataset.p]); goPlan(); });
-  drawMap(); fitStops(A.s.concat(far.map(r => r.s)));
+  drawMap(); fitStops(A.s.concat(rows.map(r => r.s)));
 }
 
 // ---------- autobusi tagad (pēc saraksta, nevis GPS) ----------
@@ -846,10 +864,11 @@ function readCol() {
 }
 const px = x => W / 2 + (x - view.cx) * view.sc, py = y => H / 2 + (y - view.cy) * view.sc;
 // ja karte vēl nav redzama (platums 0), tuvinājumu atliek līdz brīdim, kad tā iegūst izmēru
-let pendingFit = null;
+let pendingFit = null, lastFit = null, hits = [], popStop = -1;
+const hitAt = (mx, my, pad) => { for (const h of hits) if (mx >= h.b[0] - pad && mx <= h.b[2] + pad && my >= h.b[1] - pad && my <= h.b[3] + pad) return h.s; return -1; };
 function fitBox(x0, y0, x1, y1, pad = 40) {
   if (!W) { pendingFit = [x0, y0, x1, y1, pad]; return; }
-  pendingFit = null;
+  pendingFit = null; lastFit = [x0, y0, x1, y1, pad]; view.user = false;
   const dx = Math.max(x1 - x0, 8), dy = Math.max(y1 - y0, 8);
   const big = pad >= 40, p0 = big && W < 520 ? 18 : pad;
   // labajā pusē pogas, apakšā leģenda: maršruts un tā uzraksti nedrīkst būt zem tām.
@@ -913,6 +932,7 @@ function drawMap() {
   }
   const hasRoad = drawRoad();
   let nTraf = 0;
+  hits = []; // marķieri un uzraksti, kuriem klikšķis/pieskāriens dod priekšroku pār tuvāko pieturu
   const boxes = [], obst = []; // uzrakstu aizņemtie laukumi; punkti (līnijas, marķieri, autobusi), ko pilsētu nosaukumi nedrīkst aizsegt
   const j = curView === 'plan' && lastPlan?.js[selJ];
   const pbz = j ? planBuses() : [];
@@ -946,7 +966,7 @@ function drawMap() {
       ctx.beginPath(); ctx.arc(x, y, t === 'x' ? 6 : 8, 0, 7);
       ctx.fillStyle = t === 'x' ? col.card : col.acc; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = t === 'x' ? col.route : col.bg; ctx.stroke();
-      boxes.push([x - 9, y - 9, x + 9, y + 9]);
+      boxes.push([x - 9, y - 9, x + 9, y + 9]); hits.push({ s, b: [x - 10, y - 10, x + 10, y + 10] });
     }
     // uzraksti: vispirms sākums un galapunkts, tad pārsēšanās; uzrakstu, kas pārklātu citu, pārliek otrā pusē vai izlaiž
     const hit = b => boxes.some(o => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]));
@@ -961,7 +981,7 @@ function drawMap() {
       const left = b === L;
       ctx.textAlign = left ? 'right' : 'left';
       label(nm, left ? x - 12 : x + 12, y + 4, { size: 14 });
-      boxes.push(b);
+      boxes.push(b); hits.push({ s, b });
     }
   }
   if (curView === 'plan') nTraf = drawTraffic(); // lēnie skaitītāji virs maršruta līnijas
@@ -975,13 +995,20 @@ function drawMap() {
   if (reachMode && reachRes.lab) {
     ctx.font = '600 13px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
     for (const s of reachRes.A.s) boxes.push([px(SX[s]) - 9, py(SY[s]) - 9, px(SX[s]) + 9, py(SY[s]) + 9]);
+    { // sākuma vietas nosaukums vienmēr
+      const s0 = reachRes.A.s[0], x = px(SX[s0]), y = py(SY[s0]), nm = reachRes.A.base || reachRes.A.n;
+      ctx.font = '700 14px Inter, system-ui, sans-serif'; const tw = ctx.measureText(nm).width, left = x + 14 + tw > W - 62;
+      const b = left ? [x - 16 - tw, y - 14, x - 10, y + 8] : [x + 10, y - 14, x + 16 + tw, y + 8];
+      ctx.textAlign = left ? 'right' : 'left'; label(nm, left ? x - 12 : x + 12, y + 4, { size: 14, w: 700 }); boxes.push(b); hits.push({ s: s0, b });
+      ctx.font = '600 13px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
+    }
     let n = 0;
     for (const r of reachRes.lab) {
       if (n >= 6) break;
       const x = px(SX[r.s]), y = py(SY[r.s]), nm = places[r.p].n, tw = ctx.measureText(nm).width;
       const b = [x + 6, y - 13, x + 12 + tw, y + 7], bb = [b[0] - 30, b[1] - 16, b[2] + 30, b[3] + 16];
       if (b[0] < 2 || b[2] > W - 62 || b[1] < 2 || b[3] > H - 2 || boxes.some(o => !(bb[2] < o[0] || bb[0] > o[2] || bb[3] < o[1] || bb[1] > o[3]))) continue;
-      boxes.push(b); label(nm, x + 8, y + 3, { size: 13 }); n++;
+      boxes.push(b); hits.push({ s: r.s, b: [x - 8, b[1], b[2], b[3]] }); label(nm, x + 8, y + 3, { size: 13 }); n++;
     }
   }
   // pilsētu nosaukumi: ne virs maršruta, marķieriem un autobusiem
@@ -994,6 +1021,23 @@ function drawMap() {
     if (boxes.some(o => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]))) continue;
     if (obst.some(([ox, oy, r]) => ox + r > b[0] && ox - r < b[2] && oy + r > b[1] && oy - r < b[3])) continue;
     boxes.push(b); label(n, x, y - 4, { color: col.mut, w: 500, size: 13 });
+  }
+  // pietuvinātā kartē pieturu nosaukumi (vispirms tās, kur atiet vairāk autobusu), lai var orientēties
+  if (view.sc >= 6) {
+    const minW = view.sc >= 20 ? 1 : view.sc >= 12 ? 20 : 80, cand = [];
+    for (let i = 0; i < E.nS; i++) { if (E.wk[i] < minW) continue; const x = px(SX[i]), y = py(SY[i]); if (x > 4 && y > 14 && x < W - 70 && y < H - 4) cand.push(i); }
+    cand.sort((a, b) => E.wk[b] - E.wk[a]);
+    ctx.font = '500 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
+    let n = 0, seen = new Set();
+    for (const i of cand) {
+      if (n >= 40) break;
+      const nm = N.stops.name[i];
+      if (seen.has(nm)) continue;
+      const x = px(SX[i]), y = py(SY[i]), tw = ctx.measureText(nm).width, b = [x + 4, y - 11, x + 9 + tw, y + 4];
+      if (b[2] > W - 4 || boxes.some(o => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]))) continue;
+      boxes.push(b); hits.push({ s: i, b: [x - 6, b[1], b[2], b[3]] }); seen.add(nm);
+      label(nm, x + 6, y + 3, { size: 11, w: 500, color: col.mut }); ctx.font = '500 11px Inter, system-ui, sans-serif'; n++;
+    }
   }
   if (curView === 'reach' && reachRes) {
     for (const s of reachRes.A.s) { const x = px(SX[s]), y = py(SY[s]); ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fillStyle = col.acc; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = col.bg; ctx.stroke(); }
@@ -1032,6 +1076,13 @@ function drawMap() {
     legend.hidden = false;
     legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
   }
+  drawPopRing();
+}
+function drawPopRing() {
+  if (popStop < 0 || $('#pop').hidden) return;
+  const x = px(SX[popStop]), y = py(SY[popStop]);
+  ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = col.ink; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, 14, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = col.bg; ctx.stroke();
 }
 function toMap() {
   $('#mapwrap').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -1050,19 +1101,30 @@ function setupMap() {
   SX = Float32Array.from(E.lon, v => (v - 24.1) * KX);
   SY = Float32Array.from(E.lat, v => -(v - 56.9) * KY);
   const ro = new ResizeObserver(() => {
+    const W0 = W, H0 = H;
     DPR = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
     cv.width = W * DPR; cv.height = H * DPR;
     if (W && pendingFit) { view.init = true; fitBox(...pendingFit); }
+    // izmēra maiņa (pagriezts telefons, cits loga izmērs): ietilpina to pašu vēlreiz, ja lietotājs karti nav pārvietojis
+    else if (W && lastFit && !view.user && (Math.abs(W - W0) > 30 || Math.abs(H - H0) > 30)) fitBox(...lastFit);
     else if (!view.init && W) { view.init = true; fitAll(); } else drawMap();
   });
   ro.observe(cv);
   const ptrs = new Map();
   let moved = 0, pinch = 0;
   const tip = $('#mtip'), pop = $('#pop');
+  // logs zem punkta vai, ja nepietiek vietas, virs tā; vienmēr kartes robežās
+  const placePop = (x, y) => {
+    pop.style.left = '0px'; pop.style.top = '0px'; pop.hidden = false;
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    pop.style.left = Math.max(6, Math.min(x - 20, W - pw - 6)) + 'px';
+    pop.style.top = (y + 14 + ph <= H - 6 ? y + 14 : Math.max(6, y - 14 - ph)) + 'px';
+  };
+  new MutationObserver(() => { if (pop.hidden) popStop = -1; drawMap(); }).observe(pop, { attributes: true, attributeFilter: ['hidden'] });
   const zoomAt = (f, mx, my) => {
     const ns = Math.min(80, Math.max(0.3, view.sc * f));
     view.cx += (mx - W / 2) / view.sc - (mx - W / 2) / ns; view.cy += (my - H / 2) / view.sc - (my - H / 2) / ns;
-    view.sc = ns; drawMap();
+    view.sc = ns; view.user = true; drawMap();
   };
   cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.pow(1.0018, -e.deltaY), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; pop.hidden = true; });
@@ -1081,7 +1143,7 @@ function setupMap() {
       }
       const dx = e.clientX - p[0], dy = e.clientY - p[1];
       moved += Math.abs(dx) + Math.abs(dy);
-      view.cx -= dx / view.sc; view.cy -= dy / view.sc; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      view.cx -= dx / view.sc; view.cy -= dy / view.sc; view.user = true; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       tip.hidden = true; drawMap(); return;
     }
     if (e.pointerType !== 'mouse') return;
@@ -1118,15 +1180,14 @@ function setupMap() {
       const b = nearestBus(mx, my, e.pointerType === 'mouse' ? 12 : 22);
       if (b) { selectBus(b.key, true); return; }
       const c = e.pointerType !== 'mouse' && nearestTraf(mx, my, 22);
-      if (c) { pop.innerHTML = `<button type="button" class="pclose" aria-label="${esc(t('popClose'))}">×</button>` + trafTip(c); pop.querySelector('.pclose').onclick = () => { pop.hidden = true; }; pop.hidden = false; pop.style.left = Math.max(6, Math.min(mx - 20, W - 250)) + 'px'; pop.style.top = Math.min(my + 14, H - 110) + 'px'; }
+      if (c) { pop.innerHTML = `<button type="button" class="pclose" aria-label="${esc(t('popClose'))}">×</button>` + trafTip(c); pop.querySelector('.pclose').onclick = () => { pop.hidden = true; }; popStop = -1; placePop(mx, my); }
       return;
     }
-    const s = nearest(mx, my, e.pointerType === 'mouse' ? 12 : 22);
+    const hs = hitAt(mx, my, e.pointerType === 'mouse' ? 2 : 8), s = hs >= 0 ? hs : nearest(mx, my, e.pointerType === 'mouse' ? 12 : 22);
     if (s < 0) return;
     const p = places[E.placeOf[s]];
     pop.innerHTML = `<button type="button" class="pclose" aria-label="${esc(t('popClose'))}" title="${esc(t('popClose'))}">×</button><b>${esc(N.stops.name[s])}</b><br><span class="meta">${placeHint(p, s)}</span><div class="row"><button class="btn sm" data-a="from">${t('fromHere')}</button><button class="btn sm" data-a="to">${t('toHere')}</button></div>`;
-    pop.hidden = false; tip.hidden = true;
-    pop.style.left = Math.max(6, Math.min(mx - 20, W - 250)) + 'px'; pop.style.top = Math.min(my + 14, H - 110) + 'px';
+    tip.hidden = true; popStop = s; placePop(px(SX[s]), py(SY[s]));
     pop.querySelector('.pclose').onclick = () => { pop.hidden = true; cv.focus({ preventScroll: true }); };
     pop.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       pop.hidden = true; setPlace(b.dataset.a, p);
@@ -1143,7 +1204,7 @@ function setupMap() {
     if (e.touches.length === 2 && tPrev) {
       e.preventDefault();
       const c = tinfo(e.touches);
-      view.cx -= (c.x - tPrev.x) / view.sc; view.cy -= (c.y - tPrev.y) / view.sc;
+      view.cx -= (c.x - tPrev.x) / view.sc; view.cy -= (c.y - tPrev.y) / view.sc; view.user = true;
       if (tPrev.d > 0) zoomAt(c.d / tPrev.d, c.x, c.y); else drawMap();
       tPrev = c;
     } else if (e.touches.length === 1) {
@@ -1166,7 +1227,7 @@ function show(v) {
   $('#appview').hidden = v === 'stats'; $('#statsview').hidden = v !== 'stats';
   const lv = v === 'live';
   $('#torow').hidden = $('#swap').hidden = v === 'reach' || lv; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = v === 'reach' || lv;
-  $('#dtrow').hidden = $('#xfer').hidden = $('#go').hidden = lv;
+  $('#dtrow').hidden = $('#xfer').hidden = $('#go').hidden = $('#dtnote').hidden = lv;
   const fl = $('#fromrow label'); fl.dataset.t = lv ? 'lFromLive' : 'lFrom'; fl.textContent = t(fl.dataset.t);
   if (v === 'reach') { $('#ltime').dataset.t = 'lTimeDep'; $('#ltime').textContent = t('lTimeDep'); } else setTimeLabel();
   $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
@@ -1339,7 +1400,7 @@ function renderStats() {
     <div class="card"><h3>${t('bTitle')}</h3><p class="c">${t('bDesc')}</p>
       <div class="scroll"><table><thead><tr><th>${t('place')}</th><th class="n">${t('thDeps')}</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.top_places.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${num(r.deps)}</td><td class="n">${r.stops}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card"><h3>${t('rTitle')}</h3><p class="c">${t('rDesc', num(s.rare.length))}</p>
-      <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thRoute')}</th><th class="n">${t('thWeek')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}">${t('howTo')}</button></td></tr>`).join('')}</tbody></table></div></div>
+      <table class="stack" id="raret"><thead><tr><th>${t('place')}</th><th>${t('thRoute')}</th><th class="n">${t('thWeek')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr${i >= 10 ? ' hidden' : ''}><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}" aria-label="${esc(t('howToA', r.name))}">${t('howTo')}</button></td></tr>`).join('')}</tbody></table>${s.rare.length > 10 ? `<p><button type="button" class="btn ghost sm" id="rareall" aria-expanded="false" aria-controls="raret">${t('showAll', num(s.rare.length))}</button></p>` : ''}</div>
   </div>
   <p class="src">${t('src', `<a href="${esc(s.source)}">${esc(t('srcName'))}</a>`, esc(longDate(new Date(s.built + 'T12:00:00'))), wkL)}</p>`;
 
@@ -1374,6 +1435,8 @@ function renderStats() {
     if (fig.closest('#fdist')) lbl += ' ' + dd.map(x => `${x.l}: ${num(x.n)}`).join('; ') + '.';
     fig.setAttribute('role', 'img'); fig.setAttribute('aria-label', lbl);
   });
+  const ra = $('#rareall');
+  if (ra) ra.onclick = () => { const on = ra.getAttribute('aria-expanded') !== 'true'; v.querySelectorAll('#raret tbody tr').forEach((tr, i) => { tr.hidden = !on && i >= 10; }); ra.setAttribute('aria-expanded', String(on)); ra.textContent = on ? t('showFewer') : t('showAll', num(s.rare.length)); if (!on) ra.scrollIntoView({ block: 'nearest' }); else v.querySelectorAll('#raret tbody tr')[10]?.querySelector('button')?.focus(); };
   v.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
     const r = s.rare[+b.dataset.r], p = places.find(x => x.n === r.name && x.h === r.hint) || places.find(x => x.n === r.name);
     if (p) { setPlace('to', p); goPlan(true); }
@@ -1434,7 +1497,7 @@ function setupFeedback() {
 }
 let faresP = null, statsP = null;
 function loadFares() {
-  return faresP ||= fetch('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) { const f = document.activeElement?.closest?.('#out') && document.activeElement; renderPlan(); if (f?.classList?.contains('jbtn')) $(`#out .jc[data-i="${f.closest('.jc')?.dataset.i}"] .jbtn`)?.focus(); } }).catch(() => { faresP = null; });
+  return faresP ||= fetch('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) { const f = document.activeElement?.closest?.('#out') && document.activeElement; renderPlan(); if (f?.classList?.contains('jbtn')) $(`#out .jc[data-i="${f.closest('.jc')?.dataset.i}"] .jbtn`)?.focus({ preventScroll: true }); else if (f?.tagName === 'H2') { const h = $('#out h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } } }).catch(() => { faresP = null; });
 }
 function loadStats() {
   return statsP ||= fetch('data/stats.json').then(r => r.json()).then(s => { ST = s; footSrc(); if (curView === 'stats') renderStats(); }).catch(() => { statsP = null; });
@@ -1469,12 +1532,12 @@ async function init() {
   setupAC('from'); setupAC('to');
   ['date', 'time'].forEach(id => { $('#' + id).addEventListener('change', markStale); $('#' + id).addEventListener('input', dtNote); $('#' + id).addEventListener('change', dtNote); });
   arrDefault(); dtNote();
-  $('#planform').addEventListener('submit', e => { e.preventDefault(); document.querySelectorAll('.sug').forEach(l => { l.hidden = true; }); ['from', 'to'].forEach(id => $('#' + id).setAttribute('aria-expanded', 'false')); if (curView === 'live') { liveFrom(); return; } lastPlan = null; if ((curView === 'reach' ? runReach() : runPlan()) !== false) reveal(); });
+  $('#planform').addEventListener('submit', e => { e.preventDefault(); document.querySelectorAll('.sug').forEach(l => { l.hidden = true; }); ['from', 'to'].forEach(id => $('#' + id).setAttribute('aria-expanded', 'false')); if (curView === 'live') { liveFrom(); return; } lastPlan = null; if ((curView === 'reach' ? runReach() : runPlan()) !== false && !reveal()) revealWide(); });
   $('#from').addEventListener('input', () => { fromTouched = true; locState = null; renderLoc(); });
   $('#locate').onclick = () => { fromTouched = false; locate(false); };
   $('#swap').onclick = () => { fromTouched = true; locState = null; renderLoc(); const a = sel.from, b = sel.to; setPlace('from', b); setPlace('to', a); lastPlan = null; runPlan(); };
   for (const k of ['walk', 'chg', 'hrs']) $('#' + k).addEventListener('change', saveForm);
-  document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); arrDefault(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
+  document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); arrDefault(); depRestore(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   $('#loading').hidden = true;
   // cenas (lielākais fails pēc saraksta) ielādē tikai, kad lietotājs sāk darboties ar lapu, nevis katrā apmeklējumā uzreiz
   const fareEv = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];

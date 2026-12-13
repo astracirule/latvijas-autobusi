@@ -110,6 +110,7 @@ function makeEngine(N) {
 
   // Galvenais skenēšanas solis. origins/targets: pieturu indeksu masīvi.
   function scan({ day, t0, origins, targets = [], maxT = INF, minChange = 5, radius = 500 }) {
+    curMC = minChange;
     const C = conns(day), F = foot(radius);
     S.fill(INF); B.fill(INF); inC.fill(-1); inE.fill(-1); inF.fill(-1); isT.fill(0); Tbuf.fill(-1);
     for (const t of targets) isT[t] = 1;
@@ -163,9 +164,44 @@ function makeEngine(N) {
     return finalize(legs);
   }
 
+  // Līkumu nogriešana: ja vēlāku reisu var noķert pieturā, caur kuru agrākais reiss jau brauc,
+  // pārsēžas tur (piem., nevis Ludza → Kārsava → atpakaļ uz Ludzu, bet izkāpj Ludzā). Ierašanās nemainās,
+  // pārsēšanās un biļešu kļūst mazāk. Apgrieztā meklēšana citādi izvēlas pēc iespējas vēlāku izkāpšanu.
+  let curMC = 5;
+  function shortcut(legs) {
+    for (let i = 0; i < legs.length; i++) {
+      const L = legs[i];
+      if (L.type !== 'ride') continue;
+      const T = trips[L.trip], o1 = L.off * 1440;
+      let best = null;
+      for (let m = legs.length - 1; m > i && !best; m--) {
+        const M = legs[m];
+        if (M.type !== 'ride') continue;
+        const Tm = trips[M.trip], om = M.off * 1440, same = M.trip === L.trip && M.off === L.off;
+        for (let kk = M.k2 - 1; kk >= M.k1 && !best; kk--) {
+          if (m === i + 1 && kk === M.k1 && !same) break; // tā pati pārsēšanās vieta — nekas nav jāmaina
+          for (let k = L.k1 + 1; k <= L.k2; k++) {
+            if (T.s[k] !== Tm.s[kk]) continue;
+            if (same ? k <= kk : T.arr[k] + o1 + curMC <= Tm.dep[kk] + om) { best = { m, k, kk, same }; break; }
+          }
+        }
+      }
+      if (!best) continue;
+      const M = legs[best.m], Tm = trips[M.trip];
+      if (best.same) { L.k2 = M.k2; L.to = M.to; L.arr = M.arr; legs.splice(i + 1, best.m - i); }
+      else {
+        L.k2 = best.k; L.to = T.s[best.k]; L.arr = T.arr[best.k] + o1;
+        M.k1 = best.kk; M.from = Tm.s[best.kk]; M.dep = Tm.dep[best.kk] + M.off * 1440;
+        legs.splice(i + 1, best.m - i - 1);
+      }
+      i--; // pārbauda to pašu posmu vēlreiz
+    }
+    return legs;
+  }
   // kājāmgājiena laiki: iziet tieši tik agri, lai paspētu uz nākamo reisu; kopsavilkums
   function finalize(legs) {
     if (!legs.length) return null;
+    shortcut(legs);
     for (let i = 0; i < legs.length; i++) {
       const L = legs[i];
       if (L.type !== 'walk') continue;
@@ -217,6 +253,7 @@ function makeEngine(N) {
   }
   // Dd[s] — vēlākais laiks, kad var izbraukt/iziet no s, sākot braucienu tur; Aa[s] — vēlākā ierašanās s ar autobusu, lai turpinātu (ar pārsēšanās laiku)
   function scanArr({ day, tA, origins, targets, minChange = 5, radius = 500 }) {
+    curMC = minChange;
     const C = conns(day), F = foot(radius), O = byArr(C), NEG = -INF;
     Dd.fill(NEG); Aa.fill(NEG); Bd.fill(NEG); pBc.fill(-1); pBe.fill(-1); pDc.fill(-1); pDe.fill(-1); pDf.fill(-1); pAc.fill(-1); pAe.fill(-1); pAf.fill(-1);
     isO.fill(0); isT.fill(0); Tbuf.fill(-1);
