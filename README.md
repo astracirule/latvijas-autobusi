@@ -100,5 +100,7 @@ Pārejas laikā darbplūsma publicē abās vietās.
 3. GitHub repozitorijā **Settings → Secrets and variables → Actions** pievieno `CLOUDFLARE_API_TOKEN` (tokens)
    un `CLOUDFLARE_ACCOUNT_ID` (Account ID no Cloudflare **Workers & Pages** lapas).
 4. **Actions** cilnē palaiž „Atjaunot datus un publicēt”. Lapa būs adresē `https://brauc.<apakšdomēns>.workers.dev`.
-5. Kad tur viss pārbaudīts: Cloudflare DNS izdzēš GitHub ierakstus (A/AAAA `brauc.online`, CNAME `www`),
-   `wrangler.toml` pievieno domēnus un pēc publicēšanas GitHub Pages atslēdz (**Settings → Pages**).
+5. Kad tur viss pārbaudīts: Cloudflare DNS izdzēš GitHub ierakstus (A/AAAA `brauc.online`, CNAME `www`)
+   un publicē ar domēniem `wrangler.toml` sadaļā `routes` (DNS ierakstus un sertifikātus izveido `wrangler deploy`).
+6. Cloudflare **Rules → Redirect Rules**, veidne „Redirect from WWW to root”, lai `www.brauc.online` pāradresē uz `brauc.online`.
+7. Pēc tam GitHub Pages atslēdz (**Settings → Pages**) un no darbplūsmas izņem GitHub Pages soļus.

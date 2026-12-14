@@ -1,11 +1,17 @@
 # Cloudflare Workers ar statiskajiem failiem (bez servera koda).
 # Lapu būvē GitHub Actions (.github/workflows/pages.yml) mapē _site un publicē ar `wrangler deploy`.
-# Pārejas laikā lapa pieejama adresē https://brauc.<konta-apakšdomēns>.workers.dev;
-# brauc.online pievienosim tikai tad, kad tur viss pārbaudīts (sk. README „Publicēšana Cloudflare”).
+# Adreses: https://brauc.online (galvenā), www.brauc.online (Cloudflare Redirect Rule pāradresē uz galveno)
+# un https://brauc.jeweled-smartphone.workers.dev (pārbaudēm).
+# Savs domēns: `wrangler deploy` pats izveido DNS ierakstus un sertifikātus;
+# tas neizdodas, ja domēnam jau ir citi A/AAAA/CNAME ieraksti.
 name = "brauc"
 compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
+routes = [
+  { pattern = "brauc.online", custom_domain = true },
+  { pattern = "www.brauc.online", custom_domain = true },
+]
 
 [assets]
 directory = "./_site"
