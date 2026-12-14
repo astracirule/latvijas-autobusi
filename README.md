@@ -72,6 +72,9 @@ Datu kopa tiek atjaunota katru dienu. Svaigus datus lejupielādē un pārveido a
 python build_data.py --download
 ```
 Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data/network.json`, `data/fares.json` un `data/stats.json`.
+`network.json` ir kompaktā formātā (`"v": 2`): reisi sakārtoti pēc maršruta, pieturas pārnumurētas secībā, kādā tās
+sastopamas reisos, un pieturu secības un koordinātas glabātas kā starpības (saspiests ~2× mazāks). Pārlūkā to parastajā
+formā atpako `unpackNetwork` ([engine.js](engine.js)).
 
 ## Publicēšana (Cloudflare Workers)
 Lapa ir Cloudflare Worker tikai ar statiskajiem failiem ([wrangler.toml](wrangler.toml)), bez servera koda.

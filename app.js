@@ -1513,7 +1513,7 @@ async function init() {
   setupFeedback();
   $('#skip').onclick = () => { const f = [...document.querySelectorAll('#planform input, #out h2, #out button')].find(e => e.offsetParent); (f || $('#out')).focus(); };
   try {
-    N = await getJSON('data/network.json', t('loadingSched'));
+    N = unpackNetwork(await getJSON('data/network.json', t('loadingSched')));
   } catch (e) {
     $('#ltext').textContent = t('loadFail', e.message);
     return;

@@ -1,5 +1,21 @@
 /* Maršrutēšanas dzinējs: Connection Scan Algorithm (CSA) virs GTFS datiem.
    makeEngine(network) -> { plan, reach, decode helpers }.  Laiki minūtēs no izvēlētās dienas pusnakts. */
+
+// Kompaktais network.json (v: 2, sk. build_data.py) -> parastā forma: stops.name, stops.lat/lon absolūti,
+// places[i] = { n, h, s: [pieturas] }, reisu pieturu secības absolūtas. Maina un atgriež to pašu objektu.
+function unpackNetwork(N) {
+  if (N.v !== 2) return N;
+  const cum = a => { for (let i = 1; i < a.length; i++) a[i] += a[i - 1]; return a; };
+  const S = N.stops, nx = S.nx || {};
+  cum(S.lat); cum(S.lon);
+  N.places = N.places.map(([n, h]) => ({ n, h, s: [] }));
+  S.name = S.place.map((p, i) => nx[i] ?? N.places[p].n);
+  S.place.forEach((p, i) => N.places[p].s.push(i));
+  delete S.nx;
+  for (const t of N.trips) cum(t[3]);
+  return N;
+}
+
 function makeEngine(N) {
   const INF = 0x3fffffff;
   const nS = N.stops.name.length;
@@ -369,4 +385,4 @@ function makeEngine(N) {
 
   return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
 }
-if (typeof module !== 'undefined') module.exports = { makeEngine };
+if (typeof module !== 'undefined') module.exports = { makeEngine, unpackNetwork };

@@ -372,15 +372,41 @@ def main():
         "fares": fares,
     }
 
+    # ---------- kompakts network.json (v: 2; pārlūkā to atpako unpackNetwork engine.js) ----------
+    # Reisi sakārtoti pēc maršruta un pieturu secības, pieturas pārnumurētas secībā, kādā tās sastopamas reisos,
+    # un pieturu secības un koordinātas glabātas kā starpības: tad blakus esošie dati atkārtojas, un gzip/brotli
+    # tos saspiež gandrīz 2× labāk. Pieturu nosaukumi = vietas nosaukums (izņēmumi laukā "nx"),
+    # vietu pieturu saraksti izriet no stops.place.
+    perm = {}
+    for i in sorted(range(len(out_trips)), key=lambda i: (out_trips[i][0], -len(out_trips[i][3]))):
+        for s in out_trips[i][3]:
+            perm.setdefault(s, len(perm))
+    for s in range(len(used)):
+        perm.setdefault(s, len(perm))
+    inv = [0] * len(used)
+    for o, nw in perm.items():
+        inv[nw] = o
+    torder = sorted(range(len(out_trips)), key=lambda i: (out_trips[i][0], out_trips[i][3], out_trips[i][2]))
+
+    def delta(a):
+        return [a[0]] + [a[k] - a[k - 1] for k in range(1, len(a))] if a else []
+
+    pname = [sname[p[0]] for p in places]
+    for fr in fare_routes:  # cenu matricas indeksē pēc pozīcijas sarakstā, tāpēc pietiek pārnumurēt pašas pieturas
+        if fr:
+            fr[0] = [perm[x] for x in fr[0]]
     network = {
-        "start": start.isoformat(), "days": ndays,
+        "v": 2, "start": start.isoformat(), "days": ndays,
         "agencies": [agencies.get(x, x) for x in alist],
         "routes": [[routes[r]["route_short_name"], routes[r]["route_long_name"], aidx[routes[r]["agency_id"]],
                     int(routes[r]["route_type"] or 3)] for r in rlist],
-        "stops": {"name": sname, "lat": [round(c[0] * 1e5) for c in coord], "lon": [round(c[1] * 1e5) for c in coord],
-                  "place": place_of, "wk": weekly_deps},
-        "places": [{"n": sname[p[0]], "s": p, "h": place_hint[i]} for i, p in enumerate(places)],
-        "masks": masks, "trips": out_trips,
+        "stops": {"lat": delta([round(coord[o][0] * 1e5) for o in inv]),
+                  "lon": delta([round(coord[o][1] * 1e5) for o in inv]),
+                  "place": [place_of[o] for o in inv], "wk": [weekly_deps[o] for o in inv],
+                  "nx": {nw: sname[o] for nw, o in enumerate(inv) if sname[o] != pname[place_of[o]]}},
+        "places": [[pname[i], place_hint[i]] for i in range(len(places))],
+        "masks": masks,
+        "trips": [out_trips[i][:3] + [delta([perm[s] for s in out_trips[i][3]])] + out_trips[i][4:] for i in torder],
     }
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "network.json"), "w", encoding="utf-8") as f:
