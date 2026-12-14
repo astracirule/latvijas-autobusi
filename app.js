@@ -842,7 +842,7 @@ function nearestTraf(mx, my, maxd) {
   for (const c of TRAF.items) { const dx = px(c.x) - mx, dy = py(c.y) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = c; } }
   return b;
 }
-// skaitītāji kartē: rombi; "Autobusi tagad" — visi (krāsa pēc ātruma), plānotājā — tikai lēnie
+// skaitītāji kartē: rombi; "Šobrīd" — visi (krāsa pēc ātruma), plānotājā — tikai lēnie
 function drawTraffic() {
   if (!TRAF || (curView !== 'plan' && curView !== 'live')) return 0;
   const list = curView === 'live' ? TRAF.items : TRAF.slow, h = curView === 'live' ? 5 : 6.5;

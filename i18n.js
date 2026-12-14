@@ -6,10 +6,10 @@ const LV_NO = { 'Rīga': 'Rīgas', 'Daugavpils': 'Daugavpils', 'Liepāja': 'Liep
 const I18N = {
   lv: {
     locale: 'lv-LV', htmlLang: 'lv', switchTo: 'EN', switchAria: 'Switch to English',
-    title: 'Pa Latviju ar autobusu',
+    title: 'Pa Latviju ar sabiedrisko transportu',
     tagline: 'Brauciena plānotājs ar pārsēšanos starppilsētu un vietējās nozīmes reisos — arī uz vietām, kur autobuss pienāk reizi nedēļā.',
     navPlan: 'Plānot braucienu', navReach: 'Kur var aizbraukt', navStats: 'Statistika', navAria: 'Sadaļas',
-    navLive: 'Autobusi tagad', navPlanS: 'Plānot', navLiveS: 'Tagad', navReachS: 'Kur aizbraukt', navStatsS: 'Statistika',
+    navLive: 'Šobrīd', navPlanS: 'Plānot', navLiveS: 'Šobrīd', navReachS: 'Kur aizbraukt', navStatsS: 'Statistika',
     lFromLive: 'Tuvākie autobusi vietai', legRoute: 'Brauciena maršruts', legBus: 'Autobuss tagad (pēc saraksta)', liveMoreBtn: 'Rādīt vēl',
     liveHow: 'Pēc saraksta, nevis GPS: kā tas aprēķināts?',
     liveCount: n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'autobuss' : 'autobusi'} ceļā pēc saraksta`,
@@ -163,10 +163,10 @@ const I18N = {
   },
   en: {
     locale: 'en-GB', htmlLang: 'en', switchTo: 'LV', switchAria: 'Pārslēgt uz latviešu valodu',
-    title: 'Across Latvia by bus',
-    tagline: 'A trip planner with changes on intercity and regional buses, including places a bus reaches only once a week.',
+    title: 'Across Latvia by public transport',
+    tagline: 'A trip planner with changes on intercity and regional buses and trains, including places a bus reaches only once a week.',
     navPlan: 'Plan a trip', navReach: 'Where can I go', navStats: 'Statistics', navAria: 'Sections',
-    navLive: 'Buses now', navPlanS: 'Plan', navLiveS: 'Now', navReachS: 'Where to go', navStatsS: 'Stats',
+    navLive: 'Right now', navPlanS: 'Plan', navLiveS: 'Now', navReachS: 'Where to go', navStatsS: 'Stats',
     lFromLive: 'Buses nearest to', legRoute: 'Trip route', legBus: 'Bus now (by the timetable)', liveMoreBtn: 'Show more',
     liveHow: 'From the timetable, not GPS: how is this worked out?',
     liveCount: n => `${n} ${n === 1 ? 'bus' : 'buses'} on the road by the timetable`,

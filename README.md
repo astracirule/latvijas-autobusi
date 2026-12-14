@@ -1,4 +1,4 @@
-# Pa Latviju ar autobusu
+# Pa Latviju ar sabiedrisko transportu
 
 **Lapa: [brauc.online](https://brauc.online/)** (Cloudflare Workers ar savu domēnu).
 
@@ -18,18 +18,18 @@ Pārsēšanās starp vilcienu un autobusu notiek pa kājām ejamiem posmiem kā 
   atrašanās vieta netiek nekur sūtīta). Kad atļauja dota, to dara automātiski katrā apmeklējumā.
   Virzienu „No → Uz” var pievienot iecienītajiem; tie glabājas pārlūka `localStorage` un ir redzami formas augšā.
   Ja izvēlētā brauciena autobuss pēc saraksta jau ir ceļā, posmā redzams, kur tas ir tagad, un kartē ir tā marķieris.
-- **Autobusi tagad**: visi autobusi, kas pēc kustības saraksta šobrīd ir ceļā, kartē un sarakstā (kārtots pēc
+- **Šobrīd** (agrāk „Autobusi tagad”): visi autobusi un vilcieni, kas pēc kustības saraksta šobrīd ir ceļā, kartē un sarakstā (kārtots pēc
   attāluma no vietas „No”, atlasāms pēc maršruta). Atjaunojas ik pēc 5 sekundēm.
   Tā **nav** GPS reāllaika informācija: atvērtu reāllaika datu par reģionālajiem autobusiem nav (data.gov.lv un
   Nacionālajā piekļuves punktā transportdata.gov.lv ir tikai saraksti). Vieta aprēķināta pēc Latvijas laika,
   starp pieturām pa taisnu līniju; kavējumi nav redzami. Pārbaudei var norādīt citu brīdi: `?now=2026-12-09T08:15`.
 - **Slikts ceļa stāvoklis**: LVC ceļu uzturētāju ziņojumi (apledojums, sniegs, dubļi u.c.) no Nacionālā piekļuves punkta
   [transportdata.gov.lv](https://www.transportdata.gov.lv/lv/card/18e8ab75-4cff-432d-b5cb-f4430b68f49e) (DATEX II, licence CC0).
-  Posmi redzami kartē; plānotājā un sadaļā „Autobusi tagad” reisi, kuru maršruts iet pa šiem posmiem, saņem brīdinājumu
+  Posmi redzami kartē; plānotājā un sadaļā „Šobrīd” reisi, kuru maršruts iet pa šiem posmiem, saņem brīdinājumu
   par iespējamiem kavējumiem. Reiss skaitās uz posma, ja divas secīgas pieturas ir ≤ 400 m no tā paša posma un
   attālums starp tām gar posmu atbilst attālumam starp pieturām (lai krustojums neskaitītos).
 - **Lēna satiksme**: LVC satiksmes skaitītāji uz valsts autoceļiem (ātrums un apjoms pa minūtēm, ~70 vietas,
-  transportdata.gov.lv, CC0). Sadaļā „Autobusi tagad” visi skaitītāji redzami kartē (zaļš — parasts ātrums,
+  transportdata.gov.lv, CC0). Sadaļā „Šobrīd” visi skaitītāji redzami kartē (zaļš — parasts ātrums,
   sarkans — lēni); plānotājā — tikai lēnie. Vieta skaitās „lēna”, ja pēdējo 5 min vidējais ātrums ir zem 70 % no šī paša
   skaitītāja stundas mediānas un vismaz par 15 km/h zemāks (un 5 min garām pabraukuši vismaz 3 transportlīdzekļi).
   Reiss saņem brīdinājumu, ja lēns skaitītājs ir ≤ 500 m no taisnes starp divām secīgām tā pieturām.
