@@ -204,13 +204,67 @@ function runPlan(more) {
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
   const arr = q.mode === 'arr', cont = more && lastPlan && lastPlan.js.length;
   if (cont) { if (arr) q.tA = Math.min(...lastPlan.js.map(j => j.arr)) - 1; else q.t0 = lastPlan.js[lastPlan.js.length - 1].dep + 1; }
-  const js = (arr ? E.planArr : E.plan)({ ...q, origins: A.s, targets: B.s }, 5);
+  const js = hubLegs((arr ? E.planArr : E.plan)({ ...q, origins: A.s, targets: B.s }, 5), A, B, q);
   if (cont) {
-    const add = js.filter(j => !lastPlan.js.some(o => o.dep === j.dep && o.arr === j.arr));
+    const add = js.filter(j => !lastPlan.js.some(o => (o.dep === j.dep && o.arr === j.arr) || rideKey(o) === rideKey(j)));
     if (arr) { lastPlan.js.unshift(...add); if (selJ >= 0) selJ += add.length; } else lastPlan.js.push(...add);
     lastPlan.added = add.length;
   } else { lastPlan = { A, B, q, js, notes }; selJ = arr ? js.length - 1 : 0; }
   renderPlan();
+}
+
+// "… un apkārtne": dzinējs sāk no jebkuras pieturas 2 km rādiusā bez kājāmgājiena, tāpēc izvēlas vēlāko iekāpšanu
+// (piem., Torņakalnā 18:27, nevis Rīgas stacijā 18:20 pie SAO). Ja to pašu reisu var noķert vairākās apkārtnes
+// pieturās, iekāpj/izkāpj autoostai tuvākajā, nepārkāpjot meklēšanas laiku.
+const rideKey = j => j.legs.filter(L => L.type === 'ride').map(L => L.trip + ':' + L.off).join(',');
+function hubLegs(js, A, B, q) {
+  const arr = q.mode === 'arr';
+  for (const j of js) {
+    const L0 = j.legs[0], Ln = j.legs[j.legs.length - 1];
+    if (A.ext && L0.type === 'ride') {
+      const T = E.trips[L0.trip], off = L0.off * 1440, inA = new Set(A.s);
+      let bk = L0.k1;
+      for (let k = 0; k < L0.k2; k++) if (inA.has(T.s[k]) && (arr || T.dep[k] + off >= q.t0) && E.dist(A.a, T.s[k]) < E.dist(A.a, T.s[bk])) bk = k;
+      if (bk !== L0.k1) { L0.k1 = bk; L0.from = T.s[bk]; L0.dep = T.dep[bk] + off; j.dep = L0.dep; }
+    }
+    if (B.ext && Ln.type === 'ride') {
+      const T = E.trips[Ln.trip], off = Ln.off * 1440, inB = new Set(B.s);
+      let bk = Ln.k2;
+      for (let k = Ln.k1 + 1; k < T.s.length; k++) if (inB.has(T.s[k]) && (!arr || T.arr[k] + off <= q.tA) && E.dist(B.a, T.s[k]) < E.dist(B.a, T.s[bk])) bk = k;
+      if (bk !== Ln.k2) { Ln.k2 = bk; Ln.to = T.s[bk]; Ln.arr = T.arr[bk] + off; j.arr = Ln.arr; }
+    }
+  }
+  return js.filter((j, i) => js.findIndex(o => rideKey(o) === rideKey(j)) === i).sort((a, b) => a.dep - b.dep);
+}
+// Tiešie vilcieni no A uz B izvēlētajā dienā, ja neviens parādītais variants nav ar vilcienu: darbdienās vilciens var
+// būt viens (Rīga–Liepāja 18:20), un starp 5 autobusu variantiem tas paslīd garām. Stacijas — A/B pieturās vai
+// kājāmgājiena attālumā no tām; vairākām piemērotām — tuvākā autoostai/vietas centram.
+let railS = null;
+const railStops = () => railS ||= [...new Set(E.trips.flatMap(T => N.routes[T.r][3] === 2 ? [...T.s] : []))];
+const walkMin = d => d ? Math.max(1, Math.ceil(d * 1.25 / 75)) : 0;
+function trainAlts(A, B, q, js) {
+  if (js.some(j => j.legs.some(isTrain))) return [];
+  const near = P => {
+    const h = P.ext ? P.a : P.s[0], m = new Map();
+    for (const r of railStops()) { let d = Infinity; for (const s of P.s) { d = Math.min(d, s === r ? 0 : E.dist(s, r)); if (!d) break; } if (d <= q.radius) m.set(r, { h: E.dist(h, r), w: walkMin(d) }); }
+    return m;
+  };
+  const a = near(A), b = near(B), out = [];
+  if (!a.size || !b.size) return out;
+  for (const T of E.trips) {
+    if (N.routes[T.r][3] !== 2 || !E.masks[T.m][q.day]) continue;
+    let k1 = -1, k2 = -1;
+    for (let k = 0; k < T.s.length; k++) {
+      const s = T.s[k];
+      if (k1 >= 0 && b.has(s)) { if (k2 < 0 || b.get(s).h < b.get(T.s[k2]).h) k2 = k; }
+      else if (k2 < 0 && a.has(s) && (k1 < 0 || a.get(s).h <= a.get(T.s[k1]).h)) k1 = k;
+    }
+    if (k2 < 0) continue;
+    const x = { dep: T.dep[k1], arr: T.arr[k2], from: T.s[k1], to: T.s[k2], wa: a.get(T.s[k1]).w, wb: b.get(T.s[k2]).w };
+    if (x.dep >= 1440 || (q.mode === 'arr' ? x.arr + x.wb > q.tA : x.dep - x.wa < q.t0)) continue;
+    if (!out.some(o => o.dep === x.dep && o.arr === x.arr)) out.push(x);
+  }
+  return out.sort((p, r) => p.dep - r.dep);
 }
 
 // pārsēšanās pāri pusnaktij (vai garāk par 6 h): jāpavada nakts pārsēšanās vietā
@@ -292,7 +346,7 @@ function renderPlan() {
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
       <button type="button" class="btn ghost sm tomap">${t('showMap')}</button>
     </article>`;
-  }).join(''); })() + `</div><p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t(arr ? 'earlier' : 'more')}</button></p>`;
+  }).join(''); })() + `</div>${(xs => xs.length ? `<div class="msg gonebox tralt"><p>${TR_ICON} ${t('trainAlt', xs.length)}</p>${xs.map(x => `<button type="button" class="btn ghost sm" data-tm="${arr ? x.arr + x.wb : x.dep - x.wa}">${hm(x.dep)} ${esc(N.stops.name[x.from])} → ${hm(x.arr)} ${esc(N.stops.name[x.to])}</button>`).join('')}</div>` : '')(trainAlts(A, B, q, js))}<p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t(arr ? 'earlier' : 'more')}</button></p>`;
   out.querySelectorAll('.jc').forEach(c => {
     const b = c.querySelector('.jbtn');
     b.addEventListener('click', () => {
@@ -305,6 +359,7 @@ function renderPlan() {
   });
   // pēc "rādīt vairāk" fokuss uz pirmo jauno variantu (tie vienmēr ir saraksta beigās)
   bindFavBtn(); renderFavs();
+  out.querySelectorAll('.tralt [data-tm]').forEach(b => b.onclick = () => goDay(q.day, +b.dataset.tm));
   if ($('#tmrw')) $('#tmrw').onclick = () => { const x = nxt || nm; goDay(x.day, q.mode === 'arr' ? null : x.t); };
   $('#more').onclick = () => { runPlan(true); const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${lastPlan.q.mode === 'arr' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#more')?.focus(); };
   updNowLegs(); updRoadLegs(); fitJourney();
