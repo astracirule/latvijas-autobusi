@@ -2,9 +2,11 @@
 
 **Lapa: [brauc.online](https://brauc.online/)** (Cloudflare Workers ar savu domēnu).
 
-Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem,
-balstoties uz data.gov.lv datu kopu
-[Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS).
+Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem un Vivi vilcieniem,
+balstoties uz data.gov.lv datu kopām (abas CC0, publicē ATD)
+[Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS) un
+[Vilcienu kustības saraksts iekšzemes dzelzceļa maršrutos](https://data.gov.lv/dati/lv/dataset/iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata) (GTFS, vivi.lv).
+Pārsēšanās starp vilcienu un autobusu notiek pa kājām ejamiem posmiem kā starp autobusu pieturām.
 
 ## Sadaļas
 - **Plānot braucienu**: līdz 5 variantiem ar pārsēšanos un kājām ejamiem posmiem starp tuvām pieturām. Laiku var norādīt kā „Izbraukt pēc” (agrākā ierašanās) vai „Ierasties līdz” (vēlākā izbraukšana, apgrieztais CSA; ņem vērā arī iepriekšējās dienas reisus; labākais variants saraksta augšā, varianti sagrupēti pa izbraukšanas dienām).
@@ -71,7 +73,13 @@ Datu kopa tiek atjaunota katru dienu. Svaigus datus lejupielādē un pārveido a
 ```
 python build_data.py --download
 ```
-Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data/network.json`, `data/fares.json` un `data/stats.json`.
+Skripts ieraksta `gtfs/` (autobusu CSV, ~100 MB kopā ar cenām) un `gtfs/vivi/` (vilcienu GTFS .txt) un ģenerē
+`data/network.json`, `data/fares.json` un `data/stats.json`. Bez mapes `gtfs/vivi` (`--gtfs` ar vecākiem datiem) būvē tikai autobusus.
+Vilcienu datu īpatnības, ko skripts apstrādā: ID iegūst prefiksu `v:` (lai nesakristu ar autobusu ID); `routes.txt`
+nav `agency_id` (viens pārvadātājs); cenas ir starp stacijām bez `route_id`, tāpēc attiecas uz katru maršrutu caur abām
+stacijām; daudzos reisos katra stacija ierakstīta divreiz pēc kārtas — tās apvieno. Stacija saucas tāpat kā autobusu
+pietura „<vieta> stacija” līdz 400 m (piem., Ogre → „Ogres stacija”), lai abas būtu viena vieta; ja tāda paša nosaukuma
+autobusu pietura ir tikai tālāk par 1,5 km, stacijai pievieno „(stacija)”. Saskarnē vilcieniem bez numura rāda „Vilciens”.
 `network.json` ir kompaktā formātā (`"v": 2`): reisi sakārtoti pēc maršruta, pieturas pārnumurētas secībā, kādā tās
 sastopamas reisos, un pieturu secības un koordinātas glabātas kā starpības (saspiests ~2× mazāks). Pārlūkā to parastajā
 formā atpako `unpackNetwork` ([engine.js](engine.js)).

@@ -1,37 +1,84 @@
-"""Sagatavo datus mājas lapai no data.gov.lv GTFS datu kopas
-"Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos".
+"""Sagatavo datus mājas lapai no data.gov.lv GTFS datu kopām (abām CC0, publicē ATD):
+"Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos" un
+"Vilcienu kustības saraksts iekšzemes dzelzceļa maršrutos" (Vivi).
 
 Lietošana:
-    python build_data.py --download          # lejupielādē svaigus datus uz ./gtfs un ģenerē ./data
-    python build_data.py --gtfs CEĻŠ         # izmanto jau lejupielādētus CSV failus
+    python build_data.py --download          # lejupielādē svaigus datus uz ./gtfs (vilcieni — ./gtfs/vivi) un ģenerē ./data
+    python build_data.py --gtfs CEĻŠ         # izmanto jau lejupielādētus failus (bez CEĻŠ/vivi — tikai autobusi)
 
 Rezultāts: data/network.json (maršrutēšanai), data/fares.json (biļešu cenas) un data/stats.json (statistikai).
 """
-import argparse, base64, csv, datetime as dt, json, math, os, statistics, sys, urllib.request
+import argparse, base64, csv, datetime as dt, io, json, math, os, statistics, sys, urllib.request, zipfile
 from collections import Counter, defaultdict
 
 DATASET = "autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos"
-API = "https://data.gov.lv/dati/api/3/action/package_show?id=" + DATASET
+RAIL_DATASET = "iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata"
+API = "https://data.gov.lv/dati/api/3/action/package_show?id="
 FILES = ["agency", "calendar", "calendar_dates", "routes", "stops", "stop_times", "trips",
          "fare_attributes", "fare_rules"]
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Vilcienu datu ID iegūst šo prefiksu, lai tie nesakristu ar autobusu datu ID (abās kopās ir, piem., pietura "201")
+RAIL_PREFIX = "v:"
+ID_FIELDS = ("agency_id", "route_id", "service_id", "trip_id", "stop_id", "zone_id", "fare_id",
+             "origin_id", "destination_id", "contains_id", "parent_station")
 
 
 def download(dest):
     os.makedirs(dest, exist_ok=True)
-    meta = json.load(urllib.request.urlopen(API))["result"]
+    meta = json.load(urllib.request.urlopen(API + DATASET))["result"]
     for r in meta["resources"]:
         name = r["name"].replace(".csv", "")
         if name in FILES:
             print("  lejupielādē", r["name"], file=sys.stderr)
             urllib.request.urlretrieve(r["url"], os.path.join(dest, name + ".csv"))
+    # vilcieni: viens GTFS zip (vivi.lv); vajadzīgos .txt failus izpako uz dest/vivi
+    rail = json.load(urllib.request.urlopen(API + RAIL_DATASET))["result"]
+    url = next(r["url"] for r in rail["resources"] if r["url"].lower().endswith(".zip"))
+    print("  lejupielādē", url, file=sys.stderr)
+    # vivi.lv atbild 403 Python noklusējuma User-Agent, tāpēc vispārīgs nosaukums
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; gtfs-build)"})
+    z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(req, timeout=120).read()))
+    vdir = os.path.join(dest, "vivi")
+    os.makedirs(vdir, exist_ok=True)
+    for name in FILES:
+        if name + ".txt" in z.namelist():
+            with open(os.path.join(vdir, name + ".txt"), "wb") as f:
+                f.write(z.read(name + ".txt"))
     return meta.get("metadata_modified", "")
 
 
 def rows(gtfs, name):
-    with open(os.path.join(gtfs, name + ".csv"), encoding="utf-8-sig", newline="") as f:
+    for ext in (".csv", ".txt"):
+        path = os.path.join(gtfs, name + ext)
+        if os.path.exists(path):
+            break
+    else:
+        return
+    with open(path, encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
             yield {k.strip(): (v or "").strip() for k, v in r.items()}
+
+
+def sources(gtfs):
+    """[(mape, ID prefikss)]: autobusi bez prefiksa (izvade bez vilcieniem nemainās), vilcieni — ja ir gtfs/vivi."""
+    out = [(gtfs, "")]
+    if os.path.isdir(os.path.join(gtfs, "vivi")):
+        out.append((os.path.join(gtfs, "vivi"), RAIL_PREFIX))
+    return out
+
+
+def rows_all(srcs, name):
+    for d, p in srcs:
+        # GTFS ļauj routes.txt bez agency_id, ja pārvadātājs ir viens (tā ir Vivi datos)
+        only_agency = next(rows(d, "agency"), {}).get("agency_id", "") if name == "routes" else ""
+        for r in rows(d, name):
+            if name == "routes" and not r.get("agency_id"):
+                r["agency_id"] = only_agency
+            if p:
+                for k in ID_FIELDS:
+                    if r.get(k):
+                        r[k] = p + r[k]
+            yield r
 
 
 def d8(s):
@@ -86,12 +133,14 @@ def main():
     a = ap.parse_args()
     modified = download(a.gtfs) if a.download else ""
     G = a.gtfs
+    SRC = sources(G)
+    print("  avoti:", ", ".join(d for d, _ in SRC), file=sys.stderr)
     start = dt.date.fromisoformat(a.start) if a.start else dt.date.today() - dt.timedelta(days=1)
 
     # ---------- kalendārs ----------
-    cal = {r["service_id"]: r for r in rows(G, "calendar")}
+    cal = {r["service_id"]: r for r in rows_all(SRC, "calendar")}
     exc = defaultdict(list)
-    for r in rows(G, "calendar_dates"):
+    for r in rows_all(SRC, "calendar_dates"):
         exc[r["service_id"]].append((d8(r["date"]), r["exception_type"]))
     last = max([d8(r["end_date"]) for r in cal.values()] + [d for v in exc.values() for d, _ in v])
     ndays = min(a.days, (last - start).days + 1)
@@ -126,19 +175,27 @@ def main():
         return bits
 
     # ---------- maršruti, pārvadātāji ----------
-    agencies = {r["agency_id"]: r["agency_name"].replace("''", '"') for r in rows(G, "agency")}
-    routes = {r["route_id"]: r for r in rows(G, "routes")}
+    agencies = {r["agency_id"]: r["agency_name"].replace("''", '"') for r in rows_all(SRC, "agency")}
+    routes = {r["route_id"]: r for r in rows_all(SRC, "routes")}
 
     # ---------- reisi un pieturu laiki ----------
     st = defaultdict(list)
-    for r in rows(G, "stop_times"):
+    for r in rows_all(SRC, "stop_times"):
         st[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], tmin(r["arrival_time"]), tmin(r["departure_time"])))
-    stops_raw = {r["stop_id"]: r for r in rows(G, "stops")}
+    stops_raw = {r["stop_id"]: r for r in rows_all(SRC, "stops")}
 
     trips = []
-    for r in rows(G, "trips"):
+    for r in rows_all(SRC, "trips"):
         seq = sorted(st.get(r["trip_id"], []))
         seq = [x for x in seq if x[1] in stops_raw]
+        # Vivi datos daudzos reisos katra stacija ierakstīta divreiz pēc kārtas — apvieno (pienāk pirmajā, atiet pēdējā)
+        dd = []
+        for x in seq:
+            if dd and dd[-1][1] == x[1]:
+                dd[-1] = (dd[-1][0], x[1], dd[-1][2], x[3])
+            else:
+                dd.append(x)
+        seq = dd
         if len(seq) < 2 or r["route_id"] not in routes:
             continue
         bits = active(r["service_id"])
@@ -151,6 +208,28 @@ def main():
     sidx = {s: i for i, s in enumerate(used)}
     coord = [(float(stops_raw[s]["stop_lat"]), float(stops_raw[s]["stop_lon"])) for s in used]
     sname = [stops_raw[s]["stop_name"].strip() for s in used]
+
+    # Dzelzceļa stacijas nosaukums, lai meklēšanā tā sakristu ar autobusu pieturām tās pašas vietas:
+    # 1) ja līdz 400 m ir autobusu pietura "<tā pati vieta> stacija" (Ogre -> "Ogres stacija"), stacija saucas tāpat
+    #    un zemāk apvienojas ar to vienā vietā (pārsēšanās vilciens–autobuss vienā izvēlē);
+    # 2) citādi, ja tāda paša nosaukuma autobusu pietura ir tikai tālāk par 1,5 km (stacija "Aglona" 9 km no
+    #    Aglonas), pievieno " (stacija)", lai tās neizskatītos pēc vienas vietas.
+    rail_stops = sorted({sidx[x[1]] for t in trips if routes[t["route"]]["route_type"] == "2" for x in t["seq"]})
+    bus_byname, bus_st = defaultdict(list), []
+    for i, n in enumerate(sname):
+        if i not in rail_stops:
+            bus_byname[n.lower()].append(i)
+            if n.lower().endswith(" stacija"):
+                bus_st.append(i)
+    for i in rail_stops:
+        stem = sname[i][:4].casefold()
+        st_near = sorted((hav(coord[i], coord[j]), sname[j]) for j in bus_st
+                         if sname[j].split()[0][:4].casefold() == stem and hav(coord[i], coord[j]) <= 0.4)
+        near = [hav(coord[i], coord[j]) for j in bus_byname.get(sname[i].lower(), [])]
+        if st_near:
+            sname[i] = st_near[0][1]
+        elif near and min(near) > 1.5:
+            sname[i] += " (stacija)"
 
     # ---------- vietas: vienāda nosaukuma pieturas līdz 1,5 km ----------
     parent = list(range(len(used)))
@@ -306,18 +385,23 @@ def main():
     zone2stop = {}
     for sid in used:
         zone2stop.setdefault(stops_raw[sid].get("zone_id") or sid, sid)
-    fare_cents = {}
-    if os.path.exists(os.path.join(G, "fare_rules.csv")):
-        fare_cents = {fa["fare_id"]: round(float(fa["price"]) * 100) for fa in rows(G, "fare_attributes")}
+    fare_cents = {fa["fare_id"]: round(float(fa["price"]) * 100) for fa in rows_all(SRC, "fare_attributes")}
+    # Vilcienu cenas ir starp stacijām bez route_id: tās attiecas uz katru maršrutu, kas kursē caur abām stacijām
+    stop_routes = defaultdict(set)
+    for t in trips:
+        for x in t["seq"]:
+            stop_routes[sidx[x[1]]].add(t["route"])
     by_route = defaultdict(dict)
     if fare_cents:
-        for fr in rows(G, "fare_rules"):
+        for fr in rows_all(SRC, "fare_rules"):
             r = fr["route_id"]
             # 0,00 € datu kopā nozīmē "cena nav norādīta" (komercreisi ar K numuru), nevis bezmaksas braucienu
-            if r in ridx and fare_cents.get(fr["fare_id"], 0) > 0:
+            if (not r or r in ridx) and fare_cents.get(fr["fare_id"], 0) > 0:
                 o, d_ = zone2stop.get(fr["origin_id"]), zone2stop.get(fr["destination_id"])
                 if o and d_:
-                    by_route[r][(sidx[o], sidx[d_])] = fare_cents[fr["fare_id"]]
+                    so, sd = sidx[o], sidx[d_]
+                    for rr in ([r] if r else sorted(stop_routes[so] & stop_routes[sd])):
+                        by_route[rr][(so, sd)] = fare_cents[fr["fare_id"]]
     palette = sorted({c for d in by_route.values() for c in d.values()})
     if len(palette) > 255:
         sys.exit("Pārāk daudz dažādu cenu vienbaita kodējumam")
@@ -356,6 +440,7 @@ def main():
 
     stats = {
         "source": "https://data.gov.lv/dati/lv/dataset/" + DATASET,
+        "rail_source": "https://data.gov.lv/dati/lv/dataset/" + RAIL_DATASET if len(SRC) > 1 else "",
         "modified": modified, "built": dt.date.today().isoformat(),
         "start": start.isoformat(), "days": ndays, "week": wk.isoformat(),
         "counts": {"agencies": len(ag), "routes": len(rlist), "trips": len(trips), "stops": len(used),

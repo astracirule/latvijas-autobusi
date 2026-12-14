@@ -21,9 +21,12 @@ function hm(m) {
 }
 const dur = m => (m >= 60 ? `${Math.floor(m / 60)}\u00a0h` + (m % 60 ? '\u00a0' : '') : '') + (m % 60 || m < 60 ? `${m % 60}\u00a0min` : '');
 const eur = c => NF({ style: 'currency', currency: 'EUR' }).format(c / 100);
+// maršruta numurs; vilcieniem (route_type 2) bez numura — "Vilciens"
+const rNum = R => R[0] || (R[3] === 2 ? t('train') : '');
+const rChip = R => `<span class="chip${R[3] === 2 ? ' tr' : ''}">${esc(rNum(R))}</span>`;
 function jPrice(j) {
   let sum = 0, unknown = 0; const names = [];
-  for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); if (c == null) { unknown++; names.push(N.routes[E.trips[L.trip].r][0]); } else sum += c; }
+  for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); if (c == null) { unknown++; names.push(rNum(N.routes[E.trips[L.trip].r])); } else sum += c; }
   return { sum, unknown, names };
 }
 function priceText(p) {
@@ -225,7 +228,7 @@ function legHTML(L, prev, hub = '') {
   return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail"><i></i></span><div class="bd">
     <div class="st">${esc(N.stops.name[L.from])}</div>${hub}
     ${prev && wait > 0 ? `<div class="info${wait >= 180 ? ' longw' : ''}">${t('transferWait', dur(wait), hm(prev.arr), nightX(prev, L))}</div>` : ''}
-    <div class="info"><span class="chip">${esc(R[0])}</span> ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
+    <div class="info">${rChip(R)} ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
     <div class="info nowl" data-trip="${L.trip}" data-sd="${lastPlan.q.day + L.off}" data-k2="${L.k2}" hidden></div>
     <div class="info roadw" data-trip="${L.trip}" data-k1="${L.k1}" data-k2="${L.k2}" data-at="${lastPlan.q.day * 1440 + L.dep}" hidden></div>
     ${E.hasFares() ? `<div class="info">${t('ticket')}${(c => c != null ? `<b class="price">${eur(c)}</b>` : /^K/.test(R[0]) ? t('commercial') : t('legNoPrice'))(E.legPrice(L.trip, L.k1, L.k2))}</div>` : ''}
@@ -279,7 +282,7 @@ function renderPlan() {
   out.innerHTML = noteHTML + noteHTML2 + `<div class="rhrow"><h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2>${favBtnHTML(false)}</div><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
     const j = js[i], pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
     const sep = seps && dDay(j) !== lastD ? `<h3 class="dsep">${t('depOn', dLabel(q.day + dDay(j)))}</h3>` : ''; lastD = dDay(j);
-    const chips = j.legs.map(L => L.type === 'ride' ? `<span class="chip">${esc(N.routes[E.trips[L.trip].r][0])}</span>` : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
+    const chips = j.legs.map(L => L.type === 'ride' ? rChip(N.routes[E.trips[L.trip].r]) : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
     return sep + `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
       <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
@@ -509,7 +512,7 @@ function computeLive() {
   }
   live.list = out; live.at = now;
 }
-const busTxt = b => { const R = N.routes[E.trips[b.ti].r]; return norm(`${R[0]} ${R[1]}`).replace(/[-–—]/g, ' '); };
+const busTxt = b => { const R = N.routes[E.trips[b.ti].r]; return norm(`${rNum(R)} ${R[1]}`).replace(/[-–—]/g, ' '); };
 function liveShown() {
   const q = norm(live.q.trim()).replace(/[-–—]/g, ' ').replace(/\s+/g, ' ');
   return q ? live.list.filter(b => busTxt(b).includes(q)) : live.list;
@@ -568,7 +571,7 @@ function renderLiveList() {
   live.listAt = Date.now();
   const A = resolve('from'), f0 = A && A.s[0], sh = liveShown();
   if (f0 != null) for (const b of sh) b.km = Math.hypot(b.x - SX[f0], b.y - SY[f0]);
-  const rn = b => N.routes[E.trips[b.ti].r][0];
+  const rn = b => rNum(N.routes[E.trips[b.ti].r]);
   const sorted = [...sh].sort(f0 != null ? (a, b) => a.km - b.km : (a, b) => rn(a).localeCompare(rn(b), 'lv', { numeric: true }));
   let rows = sorted.slice(0, live.limit);
   const s = live.sel && sorted.find(b => b.key === live.sel);
@@ -577,7 +580,7 @@ function renderLiveList() {
   updLiveSort();
   ul.innerHTML = rows.map(b => {
     const T = E.trips[b.ti], R = N.routes[T.r], on = b.key === live.sel, n = T.s.length, rd = tripRoad(T, b.k, n - 1), sl = tripSlow(T, b.k, n - 1);
-    return `<li class="bus" aria-current="${on}"><button type="button" class="bbtn" data-k="${b.key}" aria-expanded="${on}"><span class="chip">${esc(R[0])}</span><span class="bn">${esc(R[1])}</span><span class="km">${f0 != null ? (b.km < 1 ? '<1' : num(Math.round(b.km))) + ' km' : ''}</span><span class="meta">${whereTxt(T, b, b.sh)}${rd ? ` · <span class="rbadge">⚠ ${t('roadBadge', condTxt(rd.c))}</span>` : ''}${sl ? ` · <span class="rbadge">⚠ ${t('slowBadge')}</span>` : ''}</span></button>${on ? `<div class="bdet"><p><b>${t('liveTrip', esc(N.stops.name[T.s[0]]), hm(T.dep[0] - b.sh), esc(N.stops.name[T.s[n - 1]]), hm(T.arr[n - 1] - b.sh))}</b></p><p>${esc(N.agencies[R[2]])}</p>${rd ? `<p class="roadw">${roadWarnHTML(T, rd)}</p>` : ''}${sl ? `<p class="roadw">${slowWarnHTML(T, sl)}</p>` : ''}<button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div>` : ''}</li>`;
+    return `<li class="bus" aria-current="${on}"><button type="button" class="bbtn" data-k="${b.key}" aria-expanded="${on}">${rChip(R)}<span class="bn">${esc(R[1])}</span><span class="km">${f0 != null ? (b.km < 1 ? '<1' : num(Math.round(b.km))) + ' km' : ''}</span><span class="meta">${whereTxt(T, b, b.sh)}${rd ? ` · <span class="rbadge">⚠ ${t('roadBadge', condTxt(rd.c))}</span>` : ''}${sl ? ` · <span class="rbadge">⚠ ${t('slowBadge')}</span>` : ''}</span></button>${on ? `<div class="bdet"><p><b>${t('liveTrip', esc(N.stops.name[T.s[0]]), hm(T.dep[0] - b.sh), esc(N.stops.name[T.s[n - 1]]), hm(T.arr[n - 1] - b.sh))}</b></p><p>${esc(N.agencies[R[2]])}</p>${rd ? `<p class="roadw">${roadWarnHTML(T, rd)}</p>` : ''}${sl ? `<p class="roadw">${slowWarnHTML(T, sl)}</p>` : ''}<button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div>` : ''}</li>`;
   }).join('');
   const more = sorted.length > rows.length;
   $('#bmore').textContent = !live.list.length ? (live.at.day < 0 || live.at.day >= N.days ? '' : t('liveNone')) : !sh.length ? t('liveNoMatch') : more ? t('liveMore', rows.length) : '';
@@ -597,7 +600,7 @@ function tickLive() {
   // izvēlētais reiss beidzies: paskaidro un atgriež karti pie saraksta, nevis atstāj tukšu kartīti
   if (live.sel && !live.list.some(b => b.key === live.sel)) {
     const T = E.trips[+live.sel.split(':')[0]];
-    live.ended = t('liveEnded', N.routes[T.r][0], N.stops.name[T.s[T.s.length - 1]]);
+    live.ended = t('liveEnded', rNum(N.routes[T.r]), N.stops.name[T.s[T.s.length - 1]]);
     live.sel = null; renderLiveList(); fitLive(); status(live.ended);
     return;
   }
@@ -1074,7 +1077,7 @@ function drawMap() {
       ctx.textAlign = 'left'; label(A.n, x + 12, y + 4, { size: 13 });
     }
     if (selB) {
-      const x = px(selB.x), y = py(selB.y), nm = N.routes[E.trips[selB.ti].r][0];
+      const x = px(selB.x), y = py(selB.y), nm = rNum(N.routes[E.trips[selB.ti].r]);
       drawBus(x, y, true, busAng(E.trips[selB.ti], selB)); ctx.textAlign = 'center'; label(nm, x, y - 16, { size: 14 });
     }
     legend.hidden = false;
@@ -1154,7 +1157,7 @@ function setupMap() {
     const bus = curView === 'live' && nearestBus(mx, my, 10);
     if (bus) {
       const T = E.trips[bus.ti], R = N.routes[T.r];
-      tip.innerHTML = `<b>${esc(R[0])} ${esc(R[1])}</b><br><span class="meta">${whereTxt(T, bus, bus.sh)}</span>`;
+      tip.innerHTML = `<b>${esc(rNum(R))} ${esc(R[1])}</b><br><span class="meta">${whereTxt(T, bus, bus.sh)}</span>`;
       tip.hidden = false; cv.style.cursor = 'pointer';
       tip.style.left = Math.min(mx + 14, W - 270) + 'px'; tip.style.top = (my + 14) + 'px';
       return;
@@ -1406,7 +1409,7 @@ function renderStats() {
     <div class="card"><h3>${t('rTitle')}</h3><p class="c">${t('rDesc', num(s.rare.length))}</p>
       <table class="stack" id="raret"><thead><tr><th>${t('place')}</th><th>${t('thRoute')}</th><th class="n">${t('thWeek')}</th><th><span class="sr">${t('actionCol')}</span></th></tr></thead><tbody>${s.rare.map((r, i) => `<tr${i >= 10 ? ' hidden' : ''}><td>${esc(r.name)}</td><td>${esc(r.hint)}</td><td class="n">${r.deps}</td><td><button class="btn ghost sm" data-r="${i}" aria-label="${esc(t('howToA', r.name))}">${t('howTo')}</button></td></tr>`).join('')}</tbody></table>${s.rare.length > 10 ? `<p><button type="button" class="btn ghost sm" id="rareall" aria-expanded="false" aria-controls="raret">${t('showAll', num(s.rare.length))}</button></p>` : ''}</div>
   </div>
-  <p class="src">${t('src', `<a href="${esc(s.source)}">${esc(t('srcName'))}</a>`, esc(longDate(new Date(s.built + 'T12:00:00'))), wkL)}</p>`;
+  <p class="src">${t('src', `<a href="${esc(s.source)}">${esc(t('srcName'))}</a>` + (s.rail_source ? `; <a href="${esc(s.rail_source)}">${esc(t('srcRail'))}</a>` : ''), esc(longDate(new Date(s.built + 'T12:00:00'))), wkL)}</p>`;
 
   lineChart($('#fh'), { n: 24, series: H.map((k, i) => ({ name: DT[k], c: `--s${i + 1}`, vals: hrs[k] })),
     xTick: (i, sm) => i % (sm ? 6 : 3) === 0 ? `${i}:00` : '', xTip: i => `${i}:00–${i}:59` });
