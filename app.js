@@ -24,6 +24,8 @@ const eur = c => NF({ style: 'currency', currency: 'EUR' }).format(c / 100);
 // maršruta numurs; vilcieniem (route_type 2) bez numura — "Vilciens"
 const rNum = R => R[0] || (R[3] === 2 ? t('train') : '');
 const rChip = R => `<span class="chip${R[3] === 2 ? ' tr' : ''}">${esc(rNum(R))}</span>`;
+const isTrain = L => L.type === 'ride' && N.routes[E.trips[L.trip].r][3] === 2;
+const TR_ICON = '<svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><path fill="currentColor" d="M4 1h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2l1.5 2.5h-1.7L10.6 12H5.4l-1.2 2.5H2.5L4 12a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm0 2v3h8V3zm1 5.2a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zm6 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z"/></svg>';
 function jPrice(j) {
   let sum = 0, unknown = 0; const names = [];
   for (const L of j.legs) if (L.type === 'ride') { const c = E.legPrice(L.trip, L.k1, L.k2); if (c == null) { unknown++; names.push(rNum(N.routes[E.trips[L.trip].r])); } else sum += c; }
@@ -225,7 +227,7 @@ function legHTML(L, prev, hub = '') {
   const wait = prev ? L.dep - prev.arr : 0;
   const mid = [];
   for (let k = L.k1 + 1; k < L.k2; k++) mid.push(`<li>${hm(T.arr[k] + off)} ${esc(N.stops.name[T.s[k]])}</li>`);
-  return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail"><i></i></span><div class="bd">
+  return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail${R[3] === 2 ? ' tr' : ''}"><i></i></span><div class="bd">
     <div class="st">${esc(N.stops.name[L.from])}</div>${hub}
     ${prev && wait > 0 ? `<div class="info${wait >= 180 ? ' longw' : ''}">${t('transferWait', dur(wait), hm(prev.arr), nightX(prev, L))}</div>` : ''}
     <div class="info">${rChip(R)} ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
@@ -280,11 +282,11 @@ function renderPlan() {
   const seps = js.some(j => dDay(j) !== 0);
   out.classList.remove('stale');
   out.innerHTML = noteHTML + noteHTML2 + `<div class="rhrow"><h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2>${favBtnHTML(false)}</div><div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
-    const j = js[i], pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min);
+    const j = js[i], pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min), tr = j.legs.some(isTrain);
     const sep = seps && dDay(j) !== lastD ? `<h3 class="dsep">${t('depOn', dLabel(q.day + dDay(j)))}</h3>` : ''; lastD = dDay(j);
     const chips = j.legs.map(L => L.type === 'ride' ? rChip(N.routes[E.trips[L.trip].r]) : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
-    return sep + `<article class="jc" data-i="${i}" aria-current="${i === selJ}">
-      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+    return sep + `<article class="jc${tr ? ' has-tr' : ''}" data-i="${i}" aria-current="${i === selJ}">
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
       <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from))).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
@@ -864,7 +866,7 @@ const CITIES = [['Rīga', 56.949, 24.105, 1], ['Daugavpils', 55.874, 26.536, 1],
 const probe = document.createElement('i');
 probe.style.display = 'none'; document.body.append(probe);
 function readCol() {
-  for (const k of ['dot', 'route', 'walk', 'acc', 'ink', 'bg', 'card', 'mut']) { probe.style.color = `var(--${k})`; col[k] = getComputedStyle(probe).color; }
+  for (const k of ['dot', 'route', 'train', 'walk', 'acc', 'ink', 'bg', 'card', 'mut']) { probe.style.color = `var(--${k})`; col[k] = getComputedStyle(probe).color; }
   const m = col.bg.match(/\d+/g), dark = m && (+m[0] + +m[1] + +m[2]) < 300;
   col.dark = dark;
   col.ramp = dark ? ['#fde725', '#a5db36', '#4ac16d', '#1fa187', '#2a8fb8', '#6a7fd6'] : ['#3b0f70', '#3b4f9e', '#26828e', '#1fa187', '#5ab04a', '#b29a12'];
@@ -954,7 +956,7 @@ function drawMap() {
         ctx.setLineDash([4, 5]); ctx.strokeStyle = col.walk; ctx.lineWidth = 2.5;
         ctx.moveTo(px(SX[L.from]), py(SY[L.from])); ctx.lineTo(px(SX[L.to]), py(SY[L.to]));
       } else {
-        ctx.setLineDash([]); ctx.strokeStyle = col.route; ctx.lineWidth = 4;
+        ctx.setLineDash([]); ctx.strokeStyle = isTrain(L) ? col.train : col.route; ctx.lineWidth = 4;
         const T = E.trips[L.trip];
         for (let k = L.k1; k <= L.k2; k++) { const s = T.s[k]; k === L.k1 ? ctx.moveTo(px(SX[s]), py(SY[s])) : ctx.lineTo(px(SX[s]), py(SY[s])); }
       }
@@ -1054,9 +1056,10 @@ function drawMap() {
     const pb = pbz;
     for (const b of pb) drawBus(px(b.x), py(b.y), true, busAng(b.T, b));
     // leģenda plānotājā, ja kartē ir kas vairāk par pašu maršrutu
-    if (pb.length || hasRoad || nTraf) {
+    const jTr = j.legs.some(isTrain);
+    if (pb.length || hasRoad || nTraf || jTr) {
       legend.hidden = false;
-      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
+      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${jTr ? `<div><span class="rline" style="background:${col.train}"></span>${t('legTrain')}</div>` : ''}${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
     }
   } else if (curView === 'plan' && (hasRoad || nTraf)) { legend.hidden = false; legend.innerHTML = [hasRoad ? roadLegHTML() : '', nTraf ? trafLegHTML() : ''].filter(Boolean).map(x => `<div>${x}</div>`).join(''); }
   if (curView === 'live' && live.at) {
