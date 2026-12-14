@@ -142,7 +142,19 @@ def main():
     exc = defaultdict(list)
     for r in rows_all(SRC, "calendar_dates"):
         exc[r["service_id"]].append((d8(r["date"]), r["exception_type"]))
-    last = max([d8(r["end_date"]) for r in cal.values()] + [d for v in exc.values() for d, _ in v])
+    # Periods beidzas, kad beidzas īsākais no avotiem (autobusi/vilcieni): citādi pēdējās dienās būtu tikai vilcieni,
+    # un gan plānotājs, gan statistika (piem., Jāņos "100 % mazāk autobusu") rādītu nepilnus datus.
+    def src_of(sid):
+        return next((p for _, p in SRC if p and sid.startswith(p)), "")
+    last_by = {}
+    for sid, r in cal.items():
+        last_by[src_of(sid)] = max(last_by.get(src_of(sid), dt.date.min), d8(r["end_date"]))
+    for sid, v in exc.items():
+        for d, _ in v:
+            last_by[src_of(sid)] = max(last_by.get(src_of(sid), dt.date.min), d)
+    last = min(last_by.values())
+    if len(last_by) > 1:
+        print("  saraksti beidzas:", ", ".join(f"{p or 'autobusi'} {d}" for p, d in last_by.items()), file=sys.stderr)
     ndays = min(a.days, (last - start).days + 1)
     days = [start + dt.timedelta(days=i) for i in range(ndays)]
     wd = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
