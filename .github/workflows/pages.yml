@@ -33,6 +33,7 @@ jobs:
       - name: Publicēt Cloudflare
         uses: cloudflare/wrangler-action@v3
         with:
+          wranglerVersion: "4.173.1"  # _headers (kešošana) Workers statiskajiem failiem atbalsta tikai wrangler 4
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
