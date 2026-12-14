@@ -28,11 +28,8 @@ jobs:
         env:
           TZ: Europe/Riga
         run: python build_data.py --download
-      - name: Sagatavot lapu
-        run: |
-          mkdir -p _site/data
-          cp index.html i18n.js engine.js app.js consent.js favicon.svg favicon.ico apple-touch-icon.png og-image.png _site/
-          cp data/network.json data/fares.json data/stats.json _site/data/
+      - name: Sagatavot lapu (faili ar versijām nosaukumos, _headers)
+        run: python build_site.py
       - name: Publicēt Cloudflare
         uses: cloudflare/wrangler-action@v3
         with:

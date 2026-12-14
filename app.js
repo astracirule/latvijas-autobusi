@@ -36,8 +36,12 @@ const dLabel = d => { const x = dayDate(d); return t('dLabel', t('WD')[x.getDay(
 const isoLocal = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 
 // ---------- ielāde ar progresu ----------
+// Publicētajā lapā build_site.py ieliek window.ASSETS: datu faili ar versiju nosaukumā (kešojami gadu).
+// Ja lapa atvērta pāri publicēšanai un vecā versija vairs nav pieejama, ielādē parasto ceļu. Lokāli ASSETS nav.
+const ASSETS = window.ASSETS || {};
+const fetchAsset = p => ASSETS[p] ? fetch(ASSETS[p]).then(r => r.ok ? r : fetch(p), () => fetch(p)) : fetch(p);
 async function getJSON(url, label) {
-  const r = await fetch(url);
+  const r = await fetchAsset(url);
   if (!r.ok) throw new Error(url + ' ' + r.status);
   const rd = r.body.getReader(), parts = [];
   let got = 0;
@@ -1497,10 +1501,10 @@ function setupFeedback() {
 }
 let faresP = null, statsP = null;
 function loadFares() {
-  return faresP ||= fetch('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) { const f = document.activeElement?.closest?.('#out') && document.activeElement; renderPlan(); if (f?.classList?.contains('jbtn')) $(`#out .jc[data-i="${f.closest('.jc')?.dataset.i}"] .jbtn`)?.focus({ preventScroll: true }); else if (f?.tagName === 'H2') { const h = $('#out h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } } }).catch(() => { faresP = null; });
+  return faresP ||= fetchAsset('data/fares.json').then(r => r.json()).then(F => { E.setFares(F); if (curView === 'plan' && lastPlan) { const f = document.activeElement?.closest?.('#out') && document.activeElement; renderPlan(); if (f?.classList?.contains('jbtn')) $(`#out .jc[data-i="${f.closest('.jc')?.dataset.i}"] .jbtn`)?.focus({ preventScroll: true }); else if (f?.tagName === 'H2') { const h = $('#out h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } } }).catch(() => { faresP = null; });
 }
 function loadStats() {
-  return statsP ||= fetch('data/stats.json').then(r => r.json()).then(s => { ST = s; footSrc(); if (curView === 'stats') renderStats(); }).catch(() => { statsP = null; });
+  return statsP ||= fetchAsset('data/stats.json').then(r => r.json()).then(s => { ST = s; footSrc(); if (curView === 'stats') renderStats(); }).catch(() => { statsP = null; });
 }
 async function init() {
   lang = store.get('lang', 'lv') === 'en' ? 'en' : 'lv';

@@ -76,7 +76,12 @@ Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data
 ## Publicēšana (Cloudflare Workers)
 Lapa ir Cloudflare Worker tikai ar statiskajiem failiem ([wrangler.toml](wrangler.toml)), bez servera koda.
 Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC (un pēc katra push uz `main`)
-lejupielādē svaigus datus no data.gov.lv, pārbūvē `data/*.json` mapē `_site` un publicē ar `wrangler deploy`.
+lejupielādē svaigus datus no data.gov.lv, pārbūvē `data/*.json`, ar [build_site.py](build_site.py) sagatavo mapi `_site` un publicē ar `wrangler deploy`.
+
+Kešošana: `build_site.py` JS un datu failus ieliek mapē `_site/v/` ar satura jaucējvērtību nosaukumā (piem. `v/app.93c2eec61f.js`),
+un `_site/_headers` liek tos kešot gadu (`immutable`). `index.html` pārlūks pārbauda katrā apmeklējumā, tāpēc jauna
+versija parādās uzreiz, bet nemainīti faili (piem. `network.json` dienās, kad saraksts nav mainījies) netiek lādēti vēlreiz.
+`network.json` lejupielāde sākas jau `<head>` (`preload`). Lokāli `build_site.py` nav vajadzīgs.
 
 Vienreizēja iestatīšana:
 1. Cloudflare panelī vienreiz atver **Workers & Pages**, lai kontam izveidotos `workers.dev` apakšdomēns.
