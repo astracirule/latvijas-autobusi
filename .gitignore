@@ -4,3 +4,6 @@ _site/
 data/road.json
 data/traffic.json
 .wrangler/
+# lēmumu žurnāls un Claude norādes — tikai lokāli (satur personīgus ceļus)
+decisions.jsonl
+CLAUDE.md
