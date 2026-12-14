@@ -1,6 +1,6 @@
 # Pa Latviju ar autobusu
 
-**Lapa: [brauc.online](https://brauc.online/)** (GitHub Pages ar savu domēnu).
+**Lapa: [brauc.online](https://brauc.online/)** (Cloudflare Workers ar savu domēnu).
 
 Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem,
 balstoties uz data.gov.lv datu kopu
@@ -73,34 +73,19 @@ python build_data.py --download
 ```
 Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data/network.json`, `data/fares.json` un `data/stats.json`.
 
-## Publicēšana GitHub Pages
-1. GitHub izveido jaunu publisku repozitoriju (piem. `latvijas-autobusi`), bez README.
-2. Šajā mapē:
-   ```
-   git commit -m "Pa Latviju ar autobusu"
-   git remote add origin https://github.com/<lietotājs>/latvijas-autobusi.git
-   git push -u origin main
-   ```
-3. Repozitorijā **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-4. **Actions** cilnē palaiž „Atjaunot datus un publicēt” (vai pagaida nākamo push).
-   Lapa būs adresē `https://<lietotājs>.github.io/latvijas-autobusi/`.
-5. Savs domēns (pēc izvēles, šeit `brauc.online`): pie reģistratora A ieraksti `@` → `185.199.108.153`,
-   `185.199.109.153`, `185.199.110.153`, `185.199.111.153` (un AAAA `2606:50c0:8000::153` … `8003::153`),
-   CNAME `www` → `<lietotājs>.github.io`; tad **Settings → Pages → Custom domain** un **Enforce HTTPS**.
-   Ar GitHub Actions publicēšanu `CNAME` fails repozitorijā nav vajadzīgs; vecā github.io adrese pāradresē uz domēnu.
+## Publicēšana (Cloudflare Workers)
+Lapa ir Cloudflare Worker tikai ar statiskajiem failiem ([wrangler.toml](wrangler.toml)), bez servera koda.
+Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC (un pēc katra push uz `main`)
+lejupielādē svaigus datus no data.gov.lv, pārbūvē `data/*.json` mapē `_site` un publicē ar `wrangler deploy`.
 
-Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC lejupielādē svaigus
-datus no data.gov.lv, pārbūvē `data/*.json` un publicē lapu no jauna.
-
-## Publicēšana Cloudflare (pāreja no GitHub Pages)
-Lapa ir Cloudflare Worker tikai ar statiskajiem failiem ([wrangler.toml](wrangler.toml)); dati joprojām tiek būvēti GitHub Actions.
-Pārejas laikā darbplūsma publicē abās vietās.
+Vienreizēja iestatīšana:
 1. Cloudflare panelī vienreiz atver **Workers & Pages**, lai kontam izveidotos `workers.dev` apakšdomēns.
 2. **My Profile → API Tokens → Create Token**, veidne **Edit Cloudflare Workers** (konts: savs, zona: `brauc.online`).
 3. GitHub repozitorijā **Settings → Secrets and variables → Actions** pievieno `CLOUDFLARE_API_TOKEN` (tokens)
    un `CLOUDFLARE_ACCOUNT_ID` (Account ID no Cloudflare **Workers & Pages** lapas).
-4. **Actions** cilnē palaiž „Atjaunot datus un publicēt”. Lapa būs adresē `https://brauc.<apakšdomēns>.workers.dev`.
-5. Kad tur viss pārbaudīts: Cloudflare DNS izdzēš GitHub ierakstus (A/AAAA `brauc.online`, CNAME `www`)
-   un publicē ar domēniem `wrangler.toml` sadaļā `routes` (DNS ierakstus un sertifikātus izveido `wrangler deploy`).
-6. Cloudflare **Rules → Redirect Rules**, veidne „Redirect from WWW to root”, lai `www.brauc.online` pāradresē uz `brauc.online`.
-7. Pēc tam GitHub Pages atslēdz (**Settings → Pages**) un no darbplūsmas izņem GitHub Pages soļus.
+4. Domēna DNS pārvalda Cloudflare. `brauc.online` un `www.brauc.online` ir Worker domēni (`wrangler.toml` → `routes`);
+   to DNS ierakstus un sertifikātus izveido `wrangler deploy`, tāpēc šiem nosaukumiem nedrīkst būt citu A/AAAA/CNAME ierakstu.
+5. **Rules → Redirect Rules** („Redirect from WWW to root”) pāradresē `www` uz `brauc.online`;
+   **SSL/TLS → Edge Certificates → Always Use HTTPS** pāradresē `http://` uz `https://`.
+
+Pārbaudēm lapa pieejama arī adresē `https://brauc.jeweled-smartphone.workers.dev`.

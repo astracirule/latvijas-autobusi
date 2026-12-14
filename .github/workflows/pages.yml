@@ -1,4 +1,5 @@
-# Katru rītu lejupielādē svaigu kustības sarakstu no data.gov.lv, pārbūvē datus un publicē lapu GitHub Pages.
+# Katru rītu lejupielādē svaigu kustības sarakstu no data.gov.lv, pārbūvē datus un publicē lapu Cloudflare Workers
+# (wrangler.toml; vajag secrets CLOUDFLARE_API_TOKEN un CLOUDFLARE_ACCOUNT_ID).
 name: Atjaunot datus un publicēt
 
 on:
@@ -10,15 +11,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: true
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,33 +33,9 @@ jobs:
           mkdir -p _site/data
           cp index.html i18n.js engine.js app.js consent.js favicon.svg favicon.ico apple-touch-icon.png og-image.png _site/
           cp data/network.json data/fares.json data/stats.json _site/data/
-      # Pārejas laikā lapu publicē gan GitHub Pages, gan Cloudflare Workers (wrangler.toml).
-      # Cloudflare solis notiek tikai tad, ja repozitorijā ir secrets CLOUDFLARE_API_TOKEN un CLOUDFLARE_ACCOUNT_ID.
-      - name: Vai ir Cloudflare secrets
-        id: cf
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "Cloudflare secrets nav iestatīti, izlaižu"; fi
       - name: Publicēt Cloudflare
-        if: steps.cf.outputs.ok == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
