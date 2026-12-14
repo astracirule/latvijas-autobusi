@@ -564,7 +564,7 @@ function updLiveSort() {
   const e = $('#lended'); if (e) { e.hidden = !live.ended; e.textContent = live.ended || ''; }
 }
 function renderLiveHead() {
-  $('#lcount').textContent = live.at.day < 0 || live.at.day >= N.days ? t('liveOut') : t('liveCount', num(live.list.length));
+  $('#lcount').textContent = live.at.day < 0 || live.at.day >= N.days ? t('liveOut') : (r => t('liveCount', num(live.list.length), num(live.list.length - r), num(r)))(live.list.reduce((a, b) => a + (N.routes[E.trips[b.ti].r][3] === 2), 0));
   $('#lat').textContent = t('liveAt', plain(hm(Math.floor(live.at.m) % 1440)));
 }
 function renderLiveList() {
