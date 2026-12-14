@@ -314,7 +314,7 @@ const longDate = d => t('longDate', d);
 function footSrc() {
   if (!ST) return;
   const d = new Date(ST.built + 'T12:00:00');
-  $('#footsrc').innerHTML = t('footSrc', `<a href="${esc(ST.source)}">data.gov.lv</a>`, longDate(d));
+  $('#footsrc').innerHTML = t('footSrc', `<a href="${esc(ST.source)}">data.gov.lv</a>` + (ST.rail_source ? `, <a href="https://www.vivi.lv/">vivi.lv</a>` : ''), longDate(d));
 }
 // šaurā ekrānā pēc meklēšanas rezultāti ir zem formas: aizritina līdz tiem un pārliek fokusu uz virsrakstu
 // fokuss uz rezultātu virsrakstu (piem., pēc pārejas no citas sadaļas), lai tas nepazūd uz <body>

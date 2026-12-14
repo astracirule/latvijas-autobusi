@@ -1,10 +1,10 @@
-# Katru rītu lejupielādē svaigu kustības sarakstu no data.gov.lv, pārbūvē datus un publicē lapu Cloudflare Workers
+# Katru rītu lejupielādē svaigu autobusu kustības sarakstu no data.gov.lv un vilcienu GTFS no vivi.lv, pārbūvē datus un publicē lapu Cloudflare Workers
 # (wrangler.toml; vajag secrets CLOUDFLARE_API_TOKEN un CLOUDFLARE_ACCOUNT_ID).
 name: Atjaunot datus un publicēt
 
 on:
   schedule:
-    - cron: "15 5 * * *"   # 05:15 UTC, pēc data.gov.lv ikdienas atjaunošanas (~04:30 UTC)
+    - cron: "15 5 * * *"   # 05:15 UTC, pēc data.gov.lv ikdienas atjaunošanas (~04:30 UTC); vilcieni — tajā pašā reizē
   push:
     branches: [main]
   workflow_dispatch:
