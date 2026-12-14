@@ -91,3 +91,14 @@ Skripts ieraksta `gtfs/` (izejas CSV, ~100 MB kopā ar cenām) un ģenerē `data
 
 Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC lejupielādē svaigus
 datus no data.gov.lv, pārbūvē `data/*.json` un publicē lapu no jauna.
+
+## Publicēšana Cloudflare (pāreja no GitHub Pages)
+Lapa ir Cloudflare Worker tikai ar statiskajiem failiem ([wrangler.toml](wrangler.toml)); dati joprojām tiek būvēti GitHub Actions.
+Pārejas laikā darbplūsma publicē abās vietās.
+1. Cloudflare panelī vienreiz atver **Workers & Pages**, lai kontam izveidotos `workers.dev` apakšdomēns.
+2. **My Profile → API Tokens → Create Token**, veidne **Edit Cloudflare Workers** (konts: savs, zona: `brauc.online`).
+3. GitHub repozitorijā **Settings → Secrets and variables → Actions** pievieno `CLOUDFLARE_API_TOKEN` (tokens)
+   un `CLOUDFLARE_ACCOUNT_ID` (Account ID no Cloudflare **Workers & Pages** lapas).
+4. **Actions** cilnē palaiž „Atjaunot datus un publicēt”. Lapa būs adresē `https://brauc.<apakšdomēns>.workers.dev`.
+5. Kad tur viss pārbaudīts: Cloudflare DNS izdzēš GitHub ierakstus (A/AAAA `brauc.online`, CNAME `www`),
+   `wrangler.toml` pievieno domēnus un pēc publicēšanas GitHub Pages atslēdz (**Settings → Pages**).
