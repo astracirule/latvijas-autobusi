@@ -76,6 +76,9 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .seg legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .f .seg label{margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;cursor:pointer;color:var(--mut);font-size:15px;position:relative}
 .seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
+.smode{grid-template-columns:repeat(3,1fr);max-width:440px;margin:0 0 18px;border-color:var(--fline)}
+.smode label{margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;cursor:pointer;color:var(--mut);font-size:15px;font-weight:600;position:relative}
+.smode label:has(input:checked){background:light-dark(#ffffff,#2c3d61);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--fline)}
 .f .seg label:has(input:checked){background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 .seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:1px}
 .od{display:grid;gap:4px}.rh .rd::first-letter{text-transform:uppercase}

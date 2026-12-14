@@ -302,85 +302,33 @@ def main():
     wki = (wk - start).days
     week = range(wki, min(wki + 7, ndays))
 
-    trip_km, trip_dur = [], []
-    weekly_deps = [0] * len(used)
-    per_day = [0] * ndays
-    hours = {"Darbadiena": [0] * 24, "Sestdiena": [0] * 24, "Svētdiena": [0] * 24}
-    ag = defaultdict(lambda: {"routes": set(), "trips": 0, "km": 0.0, "stops": set()})
-    trips_per_route_week = Counter()
-    for t, rec in zip(trips, out_trips):
+    trip_km, trip_dur, trip_wk = [], [], []
+    weekly_deps = [0] * len(used)  # atiešanas tipiskā nedēļā katrā pieturā (network.json stops.wk)
+    for t in trips:
         seq = t["seq"]
-        km = sum(hav(coord[sidx[seq[k][1]]], coord[sidx[seq[k + 1][1]]]) for k in range(len(seq) - 1))
-        dur = seq[-1][2] - seq[0][3]
-        trip_km.append(km)
-        trip_dur.append(dur)
-        for i, b in enumerate(t["bits"]):
-            if b:
-                per_day[i] += 1
+        trip_km.append(sum(hav(coord[sidx[seq[k][1]]], coord[sidx[seq[k + 1][1]]]) for k in range(len(seq) - 1)))
+        trip_dur.append(seq[-1][2] - seq[0][3])
         nwk = sum(1 for i in week if t["bits"][i])
-        trips_per_route_week[t["route"]] += nwk
-        a_ = routes[t["route"]]["agency_id"]
-        g = ag[a_]
-        g["routes"].add(t["route"])
-        g["trips"] += nwk
-        g["km"] += km * nwk
-        g["stops"].update(sidx[x[1]] for x in seq)
+        trip_wk.append(nwk)
         for x in seq[:-1]:
             weekly_deps[sidx[x[1]]] += nwk
-        for i in week:
-            if t["bits"][i]:
-                wdn = days[i].weekday()
-                key = "Darbadiena" if wdn == 2 else "Sestdiena" if wdn == 5 else "Svētdiena" if wdn == 6 else None
-                if key:
-                    hours[key][(seq[0][3] // 60) % 24] += 1
-
-    place_deps = [sum(weekly_deps[i] for i in p) for p in places]
 
     def route_label(rid):
         r = routes[rid]
         return f'{r["route_short_name"]} {r["route_long_name"]}'.strip()
 
-    # vietas apraksts: biežākais maršruts, kas to apkalpo
-    place_routes = defaultdict(Counter)
-    for t in trips:
-        for x in t["seq"]:
-            place_routes[place_of[sidx[x[1]]]][routes[t["route"]]["route_long_name"]] += 1
-    place_hint = [place_routes[p].most_common(1)[0][0] if place_routes[p] else "" for p in range(len(places))]
+    def hints(idx):
+        """vietas apraksts: biežākais maršruts, kas to apkalpo (tikai starp reisiem idx)"""
+        place_routes = defaultdict(Counter)
+        for j in idx:
+            for x in trips[j]["seq"]:
+                place_routes[place_of[sidx[x[1]]]][routes[trips[j]["route"]]["route_long_name"]] += 1
+        return {p: c.most_common(1)[0][0] for p, c in place_routes.items()}
 
-    # nedēļas izkliede pa vietām
-    bins = [(0, 0, "0 (tikai citās nedēļās)"), (1, 2, "1–2"), (3, 7, "3–7"), (8, 20, "8–20"), (21, 50, "21–50"),
-            (51, 150, "51–150"), (151, 500, "151–500"), (501, 10**9, "vairāk par 500")]
-    dist = [{"label": l, "n": sum(1 for v in place_deps if lo <= v <= hi)} for lo, hi, l in bins]
-
-    top_places = sorted(range(len(places)), key=lambda p: -place_deps[p])[:15]
-    rare = sorted([p for p in range(len(places)) if 1 <= place_deps[p] <= 2], key=lambda p: sname[places[p][0]])
-
-    longest = sorted(range(len(trips)), key=lambda i: -trip_dur[i])
-    seen, long_dur = set(), []
-    for i in longest:
-        rl = trips[i]["route"]
-        if rl in seen:
-            continue
-        seen.add(rl)
-        long_dur.append({"route": route_label(rl), "min": trip_dur[i], "km": round(trip_km[i]), "stops": len(trips[i]["seq"])})
-        if len(long_dur) == 10:
-            break
-    seen, most_stops = set(), []
-    for i in sorted(range(len(trips)), key=lambda i: -len(trips[i]["seq"])):
-        rl = trips[i]["route"]
-        if rl in seen:
-            continue
-        seen.add(rl)
-        most_stops.append({"route": route_label(rl), "stops": len(trips[i]["seq"]), "min": trip_dur[i]})
-        if len(most_stops) == 10:
-            break
+    hint_all = hints(range(len(trips)))
+    place_hint = [hint_all.get(p, "") for p in range(len(places))]
 
     # ---------- biļešu cenas (pilna maršruta reiss) ----------
-    rep = {}
-    for i, t in enumerate(trips):
-        r = t["route"]
-        if r not in rep or len(t["seq"]) > len(trips[rep[r]]["seq"]):
-            rep[r] = i
     # visu pieturu pāru cenas katram maršrutam (centos)
     zone2stop = {}
     for sid in used:
@@ -422,40 +370,109 @@ def main():
         blob += m
     fares_json = {"pal": palette, "routes": fare_routes, "data": base64.b64encode(bytes(blob)).decode("ascii")}
 
-    fares = []
-    for r, i in rep.items():
-        seq = trips[i]["seq"]
-        c = by_route.get(r, {}).get((sidx[seq[0][1]], sidx[seq[-1][1]]))
-        if c is not None and trip_km[i] >= 2:
-            fares.append({"route": route_label(r), "eur": c / 100, "km": round(trip_km[i], 1),
-                          "agency": agencies.get(routes[r]["agency_id"], "")})
+    # ---------- statistika: visiem reisiem un atsevišķi autobusiem un vilcieniem ----------
+    bins = [(0, 0, "0 (tikai citās nedēļās)"), (1, 2, "1–2"), (3, 7, "3–7"), (8, 20, "8–20"), (21, 50, "21–50"),
+            (51, 150, "51–150"), (151, 500, "151–500"), (501, 10**9, "vairāk par 500")]
 
-    agency_stats = sorted([{"name": agencies.get(k, k), "routes": len(v["routes"]), "trips": v["trips"],
-                            "km": round(v["km"]), "stops": len(v["stops"])} for k, v in ag.items()],
-                          key=lambda x: -x["trips"])
-    wk_trips = sum(1 for t in trips for i in week if t["bits"][i])
-    wk_km = sum(trip_km[j] for j, t in enumerate(trips) for i in week if t["bits"][i])
-    wk_min = sum(trip_dur[j] for j, t in enumerate(trips) for i in week if t["bits"][i])
-    by_type = Counter(routes[r]["route_type"] for r in rlist)
+    def stats_for(idx):
+        idx = list(idx)
+        per_day = [0] * ndays
+        hours = {"Darbadiena": [0] * 24, "Sestdiena": [0] * 24, "Svētdiena": [0] * 24}
+        ag = defaultdict(lambda: {"routes": set(), "trips": 0, "km": 0.0, "stops": set()})
+        wdeps = [0] * len(used)
+        mstops, mroutes = set(), []
+        for j in idx:
+            t, nwk = trips[j], trip_wk[j]
+            seq = t["seq"]
+            for i, b in enumerate(t["bits"]):
+                if b:
+                    per_day[i] += 1
+            g = ag[routes[t["route"]]["agency_id"]]
+            g["routes"].add(t["route"])
+            g["trips"] += nwk
+            g["km"] += trip_km[j] * nwk
+            g["stops"].update(sidx[x[1]] for x in seq)
+            mstops.update(sidx[x[1]] for x in seq)
+            if t["route"] not in mroutes:
+                mroutes.append(t["route"])
+            for x in seq[:-1]:
+                wdeps[sidx[x[1]]] += nwk
+            for i in week:
+                if t["bits"][i]:
+                    wdn = days[i].weekday()
+                    key = "Darbadiena" if wdn == 2 else "Sestdiena" if wdn == 5 else "Svētdiena" if wdn == 6 else None
+                    if key:
+                        hours[key][(seq[0][3] // 60) % 24] += 1
+        mplaces = sorted({place_of[x] for x in mstops})
+        pdeps = {p: sum(wdeps[i] for i in places[p]) for p in mplaces}
+        hint = hints(idx)
+        top = sorted(mplaces, key=lambda p: -pdeps[p])[:15]
+        rare = sorted([p for p in mplaces if 1 <= pdeps[p] <= 2], key=lambda p: sname[places[p][0]])
+        seen, long_dur = set(), []
+        for i in sorted(idx, key=lambda i: -trip_dur[i]):
+            rl = trips[i]["route"]
+            if rl in seen:
+                continue
+            seen.add(rl)
+            long_dur.append({"route": route_label(rl), "min": trip_dur[i], "km": round(trip_km[i]), "stops": len(trips[i]["seq"])})
+            if len(long_dur) == 10:
+                break
+        seen, most_stops = set(), []
+        for i in sorted(idx, key=lambda i: -len(trips[i]["seq"])):
+            rl = trips[i]["route"]
+            if rl in seen:
+                continue
+            seen.add(rl)
+            most_stops.append({"route": route_label(rl), "stops": len(trips[i]["seq"]), "min": trip_dur[i]})
+            if len(most_stops) == 10:
+                break
+        rep = {}  # garākais reiss katrā maršrutā: pilna maršruta cena
+        for i in idx:
+            r = trips[i]["route"]
+            if r not in rep or len(trips[i]["seq"]) > len(trips[rep[r]]["seq"]):
+                rep[r] = i
+        fares = []
+        for r, i in rep.items():
+            seq = trips[i]["seq"]
+            c = by_route.get(r, {}).get((sidx[seq[0][1]], sidx[seq[-1][1]]))
+            if c is not None and trip_km[i] >= 2:
+                fares.append({"route": route_label(r), "eur": c / 100, "km": round(trip_km[i], 1),
+                              "agency": agencies.get(routes[r]["agency_id"], "")})
+        wk_trips = sum(trip_wk[j] for j in idx)
+        wk_km = sum(trip_km[j] * trip_wk[j] for j in idx)
+        wk_min = sum(trip_dur[j] * trip_wk[j] for j in idx)
+        return {
+            "counts": {"agencies": len(ag), "routes": len(mroutes), "trips": len(idx), "stops": len(mstops),
+                       "places": len(mplaces), "stopTimes": sum(len(trips[j]["seq"]) for j in idx),
+                       "rail": sum(1 for r in mroutes if routes[r]["route_type"] == "2")},
+            "week_totals": {"trips": wk_trips, "km": round(wk_km), "hours": round(wk_min / 60),
+                            "speed": round(wk_km / (wk_min / 60), 1) if wk_min else 0},
+            "per_day": per_day, "hours": hours,
+            "agencies": sorted([{"name": agencies.get(k, k), "routes": len(v["routes"]), "trips": v["trips"],
+                                 "km": round(v["km"]), "stops": len(v["stops"])} for k, v in ag.items()],
+                               key=lambda x: -x["trips"]),
+            "dist": [{"label": l, "n": sum(1 for v in pdeps.values() if lo <= v <= hi)} for lo, hi, l in bins],
+            "top_places": [{"name": sname[places[p][0]], "deps": pdeps[p], "stops": sum(1 for i in places[p] if i in mstops)} for p in top],
+            "rare": [{"name": sname[places[p][0]], "hint": hint.get(p, ""), "deps": pdeps[p]} for p in rare],
+            "longest": long_dur, "most_stops": most_stops,
+            "median_km": round(statistics.median(trip_km[j] for j in idx), 1),
+            "median_min": statistics.median(trip_dur[j] for j in idx),
+            "fares": fares,
+        }
 
+    rail_idx = [j for j, t in enumerate(trips) if routes[t["route"]]["route_type"] == "2"]
+    bus_idx = [j for j, t in enumerate(trips) if routes[t["route"]]["route_type"] != "2"]
     stats = {
         "source": "https://data.gov.lv/dati/lv/dataset/" + DATASET,
         "rail_source": "https://data.gov.lv/dati/lv/dataset/" + RAIL_DATASET if len(SRC) > 1 else "",
         "modified": modified, "built": dt.date.today().isoformat(),
         "start": start.isoformat(), "days": ndays, "week": wk.isoformat(),
-        "counts": {"agencies": len(ag), "routes": len(rlist), "trips": len(trips), "stops": len(used),
-                   "places": len(places), "stopTimes": sum(len(t["seq"]) for t in trips),
-                   "rail": by_type.get("2", 0)},
-        "week_totals": {"trips": wk_trips, "km": round(wk_km), "hours": round(wk_min / 60),
-                        "speed": round(wk_km / (wk_min / 60), 1) if wk_min else 0},
-        "per_day": per_day, "holidays": {(d - start).days: n for d, n in hol.items() if 0 <= (d - start).days < ndays},
-        "hours": hours, "agencies": agency_stats, "dist": dist,
-        "top_places": [{"name": sname[places[p][0]], "deps": place_deps[p], "stops": len(places[p])} for p in top_places],
-        "rare": [{"name": sname[places[p][0]], "hint": place_hint[p], "deps": place_deps[p]} for p in rare],
-        "longest": long_dur, "most_stops": most_stops,
-        "median_km": round(statistics.median(trip_km), 1), "median_min": statistics.median(trip_dur),
-        "fares": fares,
+        "holidays": {(d - start).days: n for d, n in hol.items() if 0 <= (d - start).days < ndays},
+        **stats_for(range(len(trips))),
     }
+    # atsevišķi autobusi un vilcieni (vilcieni = route_type 2: Vivi un bānītis); statistikas lapā pārslēdzams
+    if rail_idx and bus_idx:
+        stats["modes"] = {"bus": stats_for(bus_idx), "rail": stats_for(rail_idx)}
 
     # ---------- kompakts network.json (v: 2; pārlūkā to atpako unpackNetwork engine.js) ----------
     # Reisi sakārtoti pēc maršruta un pieturu secības, pieturas pārnumurētas secībā, kādā tās sastopamas reisos,
@@ -503,7 +520,7 @@ def main():
     if fill_before:
         print(f"  pirmās {fill_before} dienas (pirms datu sākuma) aizpildītas ar nākamās nedēļas sarakstu")
     print(f"  pieturas {len(used)}, vietas {len(places)}, maršruti {len(rlist)}, kalendāri {len(masks)}, "
-          f"tipiskā nedēļa {wk}, cenas {len(fares)}", file=sys.stderr)
+          f"tipiskā nedēļa {wk}, cenas {len(stats["fares"])}", file=sys.stderr)
 
 
 if __name__ == "__main__":

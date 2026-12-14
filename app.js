@@ -1254,7 +1254,7 @@ function goPlan(top) {
 function route(force) { const h = location.hash.slice(1), v = h === 'statistika' ? 'stats' : h === 'sasniedzams' ? 'reach' : h === 'tagad' ? 'live' : 'plan'; if (force === true || v !== curView) show(v); }
 
 // ---------- statistika ----------
-let statsDone = false;
+let statsDone = false, statsMode = 'all'; // statistikas lapā: visi / autobusi (bus) / vilcieni (rail)
 function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p; return 10 * p; }
 // ass solis 1/2/2,5/5×10ⁿ un augšējā robeža, kas dalās ar to
 function niceStep(v, n) { const raw = (v || 1) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= raw); return [st, Math.ceil(v / st) * st]; }
@@ -1323,8 +1323,20 @@ function scatter(box, pts, slope) {
   svg.addEventListener('pointerleave', () => tipEl.style.display = 'none');
 }
 let densDraw = null;
-function densityMap(c) {
-  const g = c.getContext('2d');
+// atiešanas tipiskā nedēļā katrā pieturā tikai izvēlētajam transportam (visiem — E.wk no build_data.py)
+function modeWk(mode) {
+  if (mode === 'all') return { wk: E.wk, on: null };
+  const wk = new Int32Array(E.nS), on = new Uint8Array(E.nS), w0 = Math.round((new Date(ST.week + 'T00:00:00') - START) / 864e5);
+  for (const T of E.trips) {
+    if ((N.routes[T.r][3] === 2) !== (mode === 'rail')) continue;
+    const M = E.masks[T.m]; let n = 0;
+    for (let d = w0; d < w0 + 7 && d < M.length; d++) n += M[d];
+    for (let k = 0; k < T.s.length; k++) { on[T.s[k]] = 1; if (k < T.s.length - 1) wk[T.s[k]] += n; }
+  }
+  return { wk, on };
+}
+function densityMap(c, mode) {
+  const g = c.getContext('2d'), { wk, on } = modeWk(mode), big = mode === 'rail' ? 2 : 1;
   const steps = [[1, 7], [8, 50], [51, 150], [151, 500], [501, 1e9]];
   const draw = () => {
     const d = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
@@ -1332,11 +1344,13 @@ function densityMap(c) {
     const sc = Math.min((w - 20) / 430, (h - 20) / 220), X = x => w / 2 + (x - 10) * sc, Y = y => h / 2 + y * sc;
     const ramp = col.dark ? ['#1757ac', '#2370cd', '#338ced', '#84b9f3', '#cce3fd'] : ['#9dc8f7', '#6aabf1', '#338ced', '#1b64be', '#0e3d7e'];
     g.fillStyle = col.dot;
-    for (let i = 0; i < E.nS; i++) if (!E.wk[i]) g.fillRect(X(SX[i]) - 1, Y(SY[i]) - 1, 2, 2);
+    // citā transporta pieturas — blāvi, lai redzama Latvijas aprises; šī transporta pieturas bez reisiem tajā nedēļā — pelēki
+    if (on) { g.globalAlpha = 0.3; for (let i = 0; i < E.nS; i++) if (!on[i]) g.fillRect(X(SX[i]) - 0.5, Y(SY[i]) - 0.5, 1.5, 1.5); g.globalAlpha = 1; }
+    for (let i = 0; i < E.nS; i++) if (!wk[i] && (!on || on[i])) g.fillRect(X(SX[i]) - big, Y(SY[i]) - big, 2 * big, 2 * big);
     steps.forEach(([lo, hi], k) => {
       g.fillStyle = ramp[k];
-      const r = 1.2 + k * 0.45;
-      for (let i = 0; i < E.nS; i++) { const v = E.wk[i]; if (v >= lo && v <= hi) { g.beginPath(); g.arc(X(SX[i]), Y(SY[i]), r, 0, 7); g.fill(); } }
+      const r = (1.2 + k * 0.45) * big;
+      for (let i = 0; i < E.nS; i++) { const v = wk[i]; if (v >= lo && v <= hi) { g.beginPath(); g.arc(X(SX[i]), Y(SY[i]), r, 0, 7); g.fill(); } }
     });
     $('#dleg').innerHTML = `${t('densLegend')}<div class="ramp">${ramp.map(x => `<span style="background:${x}"></span>`).join('')}</div><div class="rl"><span>1–7</span><span>51–150</span><span>500+</span></div>`;
   };
@@ -1347,7 +1361,7 @@ function renderStats() {
   if (statsDone) return;
   if (!ST) { $('#statsview').innerHTML = `<p class="msg">${t('loading')}</p>`; loadStats(); return; }
   statsDone = true;
-  const s = ST, c = s.counts, wt = s.week_totals, v = $('#statsview');
+  const mode = ST.modes ? statsMode : 'all', s = mode === 'all' ? ST : { ...ST, ...ST.modes[mode] }, c = s.counts, wt = s.week_totals, v = $('#statsview');
   s.rare.sort((x, y) => x.name.localeCompare(y.name, 'lv')); // latviešu alfabēta secībā (ā, č, ē… pareizajā vietā)
   const wk0 = new Date(s.week + 'T12:00:00'), wk1 = new Date(wk0); wk1.setDate(wk0.getDate() + 6);
   const wkL = t('weekRange', wk0.getDate(), wk1.getDate(), t('MON')[wk1.getMonth()]);
@@ -1370,14 +1384,15 @@ function renderStats() {
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
   const top = s.agencies[0];
   const DT = t('dayTypes'), H = ['Darbadiena', 'Sestdiena', 'Svētdiena'];
-  v.innerHTML = `
-  <section><h2>${t('sTitle')}</h2>
-    <p class="lead">${t('sLead', wkL, num(wt.trips), dec(wt.km / 1e6, 2), dec(s.median_km, 1), s.median_min)}</p></section>
+  const modeSel = ST.modes ? `<fieldset class="seg smode"><legend>${t('smLabel')}</legend>${['all', 'bus', 'rail'].map(m => `<label><input type="radio" name="smode" value="${m}"${m === mode ? ' checked' : ''}><span>${t('sm_' + m)}</span></label>`).join('')}</fieldset>` : '';
+  v.innerHTML = `${modeSel}
+  <section><h2>${t('sTitle', mode)}</h2>
+    <p class="lead">${t('sLead', wkL, num(wt.trips), dec(wt.km / 1e6, 2), dec(s.median_km, 1), s.median_min, mode)}</p></section>
   <div class="tiles">
     <div class="tile"><b>${num(wt.trips)}</b><span>${t('tTrips')}</span></div>
-    <div class="tile"><b>${num(c.stops)}</b><span>${t('tStops', num(c.places))}</span></div>
+    <div class="tile"><b>${num(c.stops)}</b><span>${t('tStops', num(c.places), mode)}</span></div>
     <div class="tile"><b>${num(c.routes)}</b><span>${t('tRoutes')}</span></div>
-    <div class="tile"><b>${num(ag.length)}</b><span>${t('tAgencies')}</span></div>
+    <div class="tile"><b>${num(ag.length)}</b><span>${t('tAgencies', ag.length)}</span></div>
     <div class="tile"><b>${t('tKmVal', dec(wt.km / 1e6, 2))}</b><span>${t('tKm')}</span></div>
     <div class="tile"><b>${dec(wt.speed, 1)} km/h</b><span>${t('tSpeed')}</span></div>
   </div>
@@ -1394,9 +1409,9 @@ function renderStats() {
     <div class="hb">${ag.map(a => `<div class="hr"><span>${esc(a.name)}</span><span class="bw" aria-hidden="true"><i style="width:${(a.trips / agMax * 100).toFixed(1)}%"></i></span><span class="v">${num(a.trips)}</span></div>`).join('')}</div>
     <details class="more" style="margin-top:12px"><summary>${t('aTable')}</summary><div class="scroll"><table><thead><tr><th>${t('thAgency')}</th><th class="n">${t('thRoutes')}</th><th class="n">${t('thTripsWk')}</th><th class="n">${t('thKmWk')}</th><th class="n">${t('thStops')}</th></tr></thead><tbody>${s.agencies.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${num(a.routes)}</td><td class="n">${num(a.trips)}</td><td class="n">${num(a.km)}</td><td class="n">${num(a.stops)}</td></tr>`).join('')}</tbody></table></div></details></div>
   <div class="cgrid">
-    <div class="card"><h3>${t('mTitle')}</h3><p class="c">${t('mDesc')}</p>
+    <div class="card"><h3>${t('mTitle', mode)}</h3><p class="c">${t('mDesc', mode)}</p>
       <div class="fig tall"><canvas id="dens"></canvas><div class="mleg" id="dleg"></div></div></div>
-    <div class="card"><h3>${t('xTitle', num(rareN))}</h3><p class="c">${t('xDesc')}</p>
+    <div class="card"><h3>${t('xTitle', num(rareN), mode)}</h3><p class="c">${t('xDesc')}</p>
       <div class="fig" id="fdist"><svg></svg><div class="ctip"></div></div></div>
   </div>
   <div class="cgrid">
@@ -1436,7 +1451,11 @@ function renderStats() {
   dsvg.addEventListener('pointermove', e => { const i = e.target.dataset?.i; if (i == null) { dt.style.display = 'none'; return; } const x = dd[i]; dt.innerHTML = t('distTip', num(x.n), esc(x.l)); dt.style.display = 'block'; const r = dsvg.getBoundingClientRect(); dt.style.left = Math.min(e.clientX - r.left + 10, r.width - dt.offsetWidth) + 'px'; dt.style.top = '0px'; });
   dsvg.addEventListener('pointerleave', () => dt.style.display = 'none');
   scatter($('#fs'), fares, med);
-  densityMap($('#dens'));
+  densityMap($('#dens'), mode);
+  v.querySelectorAll('input[name=smode]').forEach(r => r.addEventListener('change', () => {
+    statsMode = r.value; statsDone = false; densDraw = null; renderStats();
+    v.querySelector(`input[name=smode][value=${statsMode}]`)?.focus();
+  }));
   // grafikiem nosaukums ekrāna lasītājiem: kartītes virsraksts + apraksts
   v.querySelectorAll('.card').forEach(card => {
     const fig = card.querySelector('.fig > svg, .fig > canvas');

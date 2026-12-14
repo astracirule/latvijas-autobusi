@@ -35,7 +35,8 @@ Pārsēšanās starp vilcienu un autobusu notiek pa kājām ejamiem posmiem kā 
   Reiss saņem brīdinājumu, ja lēns skaitītājs ir ≤ 500 m no taisnes starp divām secīgām tā pieturām.
 - **Kur var aizbraukt**: visas vietas, kuras var sasniegt 1–14 stundu laikā, iekrāsotas kartē.
 - **Statistika**: reisi pa stundām un dienām, pārvadātāji, pieturu blīvums, biļešu cenas, garākie maršruti,
-  noslogotākās un grūti sasniedzamās vietas.
+  noslogotākās un grūti sasniedzamās vietas. Pārslēgs „Visi / Autobusi / Vilcieni” rāda visu statistiku un pārklājuma
+  karti atsevišķi katram transportam (`stats.json` laukā `modes`: `bus` un `rail`; vilcieni = route_type 2, t.i., Vivi un bānītis).
 
 Lapa ir latviešu un angļu valodā; pārslēgs „EN/LV” ir galvenē, izvēle tiek atcerēta. Tulkojumi ir [i18n.js](i18n.js).
 
