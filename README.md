@@ -1,5 +1,7 @@
 # Pa Latviju ar sabiedrisko transportu
 
+[![On GitHub's Eye View](https://img.shields.io/badge/on-GitHub's_Eye_View-39d0ff)](https://johnnythetank.github.io/githubs-eye-view/#layers=latvia-road-conditions,latvia-road-traffic)
+
 **Lapa: [brauc.online](https://brauc.online/)** (Cloudflare Workers ar savu domēnu).
 
 Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem un Vivi vilcieniem,
