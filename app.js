@@ -1278,8 +1278,11 @@ function setupMap() {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); moved = 99; });
   let tPrev = null, hintTimer = 0;
   const tinfo = ts => { const a = ts[0], b = ts[1], r = cv.getBoundingClientRect(); return { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; };
+  // "Izmanto divus pirkstus" rāda tikai pirmo reizi (vienu ritināšanu), un ne vairs, ja lietotājs karti jau pārvietojis ar diviem
   const hint = $('#maphint');
-  cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { e.preventDefault(); tPrev = tinfo(e.touches); pinch = 1; moved = 99; hint.hidden = true; } }, { passive: false });
+  let hintSeen = store.get('hint2f', false), hintOn = false;
+  const hintDone = () => { if (!hintSeen) { hintSeen = true; store.set('hint2f', true); } };
+  cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { e.preventDefault(); tPrev = tinfo(e.touches); pinch = 1; moved = 99; hint.hidden = true; hintOn = false; hintDone(); } }, { passive: false });
   cv.addEventListener('touchmove', e => {
     if (e.touches.length === 2 && tPrev) {
       e.preventDefault();
@@ -1287,8 +1290,9 @@ function setupMap() {
       view.cx -= (c.x - tPrev.x) / view.sc; view.cy -= (c.y - tPrev.y) / view.sc; view.user = true;
       if (tPrev.d > 0) zoomAt(c.d / tPrev.d, c.x, c.y); else drawMap();
       tPrev = c;
-    } else if (e.touches.length === 1) {
-      hint.hidden = false; clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 1400);
+    } else if (e.touches.length === 1 && (!hintSeen || hintOn)) {
+      hintOn = true; hintDone();
+      hint.hidden = false; clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; hintOn = false; }, 2000);
     }
   }, { passive: false });
   cv.addEventListener('touchend', e => { if (e.touches.length < 2) tPrev = null; });
