@@ -57,6 +57,9 @@ function makeEngine(N) {
   const isRail = new Uint8Array(nS);
   for (const T of trips) if (N.routes[T.r][3] === 2) for (const s of T.s) isRail[s] = 1;
   const stationR = radius => radius >= 500 ? Math.max(radius, STATION_WALK) : radius;
+  // Pārsēšanās pēc brauciena ar gājienu: parasti gājiena laiks ietver pārsēšanās laiku (max), bet uz/no stacijas
+  // tos saskaita — autobusa kavējums un ceļš līdz peronam citādi atstāj 0 min rezervi (SAO 09:20 + 10 min → vilciens 09:30).
+  const chg = (F, j, minChange) => F.st[j] ? F.w[j] + minChange : Math.max(F.w[j], minChange);
   const footCache = new Map();
   function foot(radius) {
     if (footCache.has(radius)) return footCache.get(radius);
@@ -66,7 +69,7 @@ function makeEngine(N) {
       const k = key(Math.floor(lon[i] / cellx), Math.floor(lat[i] / cell));
       (grid.get(k) || grid.set(k, []).get(k)).push(i);
     }
-    const start = new Int32Array(nS + 1), to = [], w = [], dm = [];
+    const start = new Int32Array(nS + 1), to = [], w = [], dm = [], st = [];
     for (let i = 0; i < nS; i++) {
       start[i] = to.length;
       const gx = Math.floor(lon[i] / cellx), gy = Math.floor(lat[i] / cell);
@@ -76,12 +79,12 @@ function makeEngine(N) {
         for (const j of c) {
           if (j === i) continue;
           const d = dist(i, j);
-          if (d <= radius || (d <= R && (isRail[i] || isRail[j]))) { to.push(j); dm.push(Math.round(d)); w.push(Math.max(1, Math.ceil(d * 1.25 / 75))); }
+          if (d <= radius || (d <= R && (isRail[i] || isRail[j]))) { to.push(j); dm.push(Math.round(d)); w.push(Math.max(1, Math.ceil(d * 1.25 / 75))); st.push(isRail[i] || isRail[j]); }
         }
       }
     }
     start[nS] = to.length;
-    const F = { start, to: Int32Array.from(to), w: Int32Array.from(w), dm: Int32Array.from(dm) };
+    const F = { start, to: Int32Array.from(to), w: Int32Array.from(w), dm: Int32Array.from(dm), st: Uint8Array.from(st) };
     footCache.set(radius, F);
     return F;
   }
@@ -138,11 +141,11 @@ function makeEngine(N) {
     S.fill(INF); B.fill(INF); inC.fill(-1); inE.fill(-1); inF.fill(-1); isT.fill(0); Tbuf.fill(-1);
     for (const t of targets) isT[t] = 1;
     let best = INF;
-    const relaxFoot = (s, a) => {
+    const relaxFoot = (s, a, ride) => {
       for (let j = F.start[s]; j < F.start[s + 1]; j++) {
         const q = F.to[j], t = a + F.w[j];
         if (t < S[q]) {
-          S[q] = t; B[q] = a + Math.max(F.w[j], minChange); inC[q] = -1; inF[q] = s;
+          S[q] = t; B[q] = a + (ride ? chg(F, j, minChange) : Math.max(F.w[j], minChange)); inC[q] = -1; inF[q] = s;
           if (isT[q] && t < best) best = t;
         }
       }
@@ -160,7 +163,7 @@ function makeEngine(N) {
       if (a < S[q] && a <= maxT) {
         S[q] = a; B[q] = a + minChange; inC[q] = i; inE[q] = Tbuf[ti]; inF[q] = -1;
         if (isT[q] && a < best) best = a;
-        relaxFoot(q, a);
+        relaxFoot(q, a, true);
       }
     }
     return { C, F, best };
@@ -269,10 +272,10 @@ function makeEngine(N) {
     const C = conns(day), F = foot(radius), n = nS;
     LS.fill(INF); LB.fill(INF); LC.fill(-1); LE.fill(-1); LF.fill(-1); TK.fill(0); isT.fill(0);
     for (const t of targets) isT[t] = 1;
-    const relax = (s, a, k) => {
+    const relax = (s, a, k, ride) => {
       for (let j = F.start[s]; j < F.start[s + 1]; j++) {
         const x = k * n + F.to[j], t = a + F.w[j];
-        if (t < LS[x] && t <= maxT) { LS[x] = t; LB[x] = a + Math.max(F.w[j], minChange); LC[x] = -1; LF[x] = s; }
+        if (t < LS[x] && t <= maxT) { LS[x] = t; LB[x] = a + (ride ? chg(F, j, minChange) : Math.max(F.w[j], minChange)); LC[x] = -1; LF[x] = s; }
       }
     };
     for (let k = 0; k <= K; k++) for (const o of origins) { const x = k * n + o; LS[x] = t0; LB[x] = t0; LF[x] = -2; }
@@ -290,7 +293,7 @@ function makeEngine(N) {
       if (a > maxT) continue;
       for (let k = kr; k <= K; k++) {
         const x = k * n + v;
-        if (a < LS[x]) { LS[x] = a; LB[x] = a + minChange; LC[x] = i; LE[x] = TE[ti]; LF[x] = -1; LK[x] = kr - 1; relax(v, a, k); }
+        if (a < LS[x]) { LS[x] = a; LB[x] = a + minChange; LC[x] = i; LE[x] = TE[ti]; LF[x] = -1; LK[x] = kr - 1; relax(v, a, k, true); }
       }
     }
     let tg = -1;
@@ -401,7 +404,7 @@ function makeEngine(N) {
       if (d > Bd[s]) { Bd[s] = d; pBc[s] = c; pBe[s] = e; }
       if (d - minChange > Aa[s]) { Aa[s] = d - minChange; pAc[s] = c; pAe[s] = e; pAf[s] = -1; }
       for (let k = F.start[s]; k < F.start[s + 1]; k++) {
-        const q = F.to[k], w = F.w[k], vD = d - w, vA = d - Math.max(w, minChange);
+        const q = F.to[k], w = F.w[k], vD = d - w, vA = d - chg(F, k, minChange);
         if (vD > Dd[q]) { Dd[q] = vD; pDf[q] = s; pDc[q] = -1; if (isO[q] && vD > best) best = vD; }
         if (vA > Aa[q]) { Aa[q] = vA; pAf[q] = s; pAc[q] = -1; }
       }
