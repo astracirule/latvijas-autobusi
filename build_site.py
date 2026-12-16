@@ -69,6 +69,8 @@ HEADERS = """\
   Cache-Control: public, max-age=604800
 /og-image.png
   Cache-Control: public, max-age=604800
+/.well-known/security.txt
+  Content-Type: text/plain; charset=utf-8
 """
 
 

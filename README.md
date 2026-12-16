@@ -105,4 +105,5 @@ Vienreizēja iestatīšana:
 5. **Rules → Redirect Rules** („Redirect from WWW to root”) pāradresē `www` uz `brauc.online`;
    **SSL/TLS → Edge Certificates → Always Use HTTPS** pāradresē `http://` uz `https://`.
 
-Pārbaudēm lapa pieejama arī adresē `https://brauc.jeweled-smartphone.workers.dev`.
+`workers.dev` adrese ir izslēgta (`workers_dev = false`), lai lapai nebūtu otra publiska eksemplāra.
+Pārbaudēm lokāli: `python build_site.py`, tad `npx wrangler dev` (rāda arī `_headers` galvenes).
