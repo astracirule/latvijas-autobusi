@@ -56,6 +56,9 @@ function makeEngine(N) {
   const STATION_WALK = 800;
   const isRail = new Uint8Array(nS);
   for (const T of trips) if (N.routes[T.r][3] === 2) for (const s of T.s) isRail[s] = 1;
+  const tRail = Uint8Array.from(trips, T => N.routes[T.r][3] === 2 ? 1 : 0);
+  // filtrs pēc transporta veida (q.via): 'bus' — bez vilcieniem (reisus izlaiž), 'rail' — ar vismaz vienu vilcienu (scanTr)
+  const skipT = (q, ti) => q.via === 'bus' && tRail[(ti / 3) | 0] === 1;
   const stationR = radius => radius >= 500 ? Math.max(radius, STATION_WALK) : radius;
   // Pārsēšanās pēc brauciena ar gājienu: parasti gājiena laiks ietver pārsēšanās laiku (max), bet uz/no stacijas
   // tos saskaita — autobusa kavējums un ceļš līdz peronam citādi atstāj 0 min rezervi (SAO 09:20 + 10 min → vilciens 09:30).
@@ -170,7 +173,7 @@ function makeEngine(N) {
     const { day, t0, origins, targets = [], maxT = INF, minChange = 5, radius = 500 } = q;
     curMC = minChange;
     setHubs(q);
-    const C = conns(day), F = foot(radius);
+    const C = conns(day), F = foot(radius), noR = q.via === 'bus';
     S.fill(INF); B.fill(INF); inC.fill(-1); inE.fill(-1); inF.fill(-1); isT.fill(0); Tbuf.fill(-1);
     for (const t of targets) isT[t] = 1;
     let best = INF;
@@ -191,6 +194,7 @@ function makeEngine(N) {
       const d = C.dep[i];
       if (d >= best || d > maxT) break;
       const ti = C.inst[i];
+      if (noR && tRail[(ti / 3) | 0]) continue;
       if (Tbuf[ti] < 0) { if (B[C.from[i]] <= d) Tbuf[ti] = i; else continue; }
       const a = C.arr[i], q = C.to[i];
       if (a < S[q] && a <= maxT) {
@@ -329,6 +333,7 @@ function makeEngine(N) {
       const d = C.dep[i];
       if (d > maxT) break;
       const ti = C.inst[i], u = C.from[i];
+      if (skipT(q, ti)) continue;
       // mazākais braucienu skaits, ar kuru var iekāpt šajā reisā (vēlākā pieturā var būt mazāks)
       for (let k = 0; k < K && (!TK[ti] || k + 1 < TK[ti]); k++) if (LB[k * n + u] <= d) { TK[ti] = k + 1; TE[ti] = i; break; }
       if (!TK[ti]) continue;
@@ -391,18 +396,28 @@ function makeEngine(N) {
   // Līdz `count` brauciena variantiem, sākot no t0; atmet dominētos (vēlāk ierodas un agrāk izbrauc).
   function plan(q, count = 5) {
     let t = q.t0, out = [];
+    const tr = q.via === 'rail';
     for (let n = 0; n < count + 4 && out.length < count; n++) {
-      const { C, F, best } = scan({ ...q, t0: t });
-      if (best >= INF) break;
-      const tg = bestTarget(q.targets);
-      let j = hubWalks(extract(C, F, tg), q);
-      if (!j || !j.rides) break;
-      // vēlākā izbraukšana ar to pašu ierašanos — citādi mēģinājumi aiziet uz dominētiem variantiem (05:30, 09:30, 10:00 → visi 14:52)
-      const r = scanArr({ ...q, tA: j.arr });
-      let o = -1;
-      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] - OW[x] > Dd[o] - OW[o])) o = x;
-      if (o >= 0 && Dd[o] - OW[o] > j.dep) { const j2 = hubWalks(extractArr(r.C, r.F, o), q); if (j2 && j2.rides && j2.arr <= j.arr && j2.dep > j.dep) j = j2; }
-      if (j.rides > 1 && !q.noAlt) j.alt = fewerAlt(q, j, j.dep, j.arr + FEWER_SLACK);
+      let j;
+      if (tr) {
+        j = hubWalks(scanTr({ ...q, t0: t }), q);
+        if (!j || !j.rides) break;
+        if (j.loop) { t = j.dep + 1; continue; }
+        const j2 = hubWalks(scanTrArr({ ...q, tA: j.arr }), q);
+        if (j2 && j2.rides && !j2.loop && j2.arr <= j.arr && j2.dep > j.dep) j = j2;
+      } else {
+        const { C, F, best } = scan({ ...q, t0: t });
+        if (best >= INF) break;
+        const tg = bestTarget(q.targets);
+        j = hubWalks(extract(C, F, tg), q);
+        if (!j || !j.rides) break;
+        // vēlākā izbraukšana ar to pašu ierašanos — citādi mēģinājumi aiziet uz dominētiem variantiem (05:30, 09:30, 10:00 → visi 14:52)
+        const r = scanArr({ ...q, tA: j.arr });
+        let o = -1;
+        for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] - OW[x] > Dd[o] - OW[o])) o = x;
+        if (o >= 0 && Dd[o] - OW[o] > j.dep) { const j2 = hubWalks(extractArr(r.C, r.F, o), q); if (j2 && j2.rides && j2.arr <= j.arr && j2.dep > j.dep) j = j2; }
+      }
+      if (j.rides > 1 && !q.noAlt && !tr) j.alt = fewerAlt(q, j, j.dep, j.arr + FEWER_SLACK);
       out = out.filter(o => !(o.arr >= j.arr && o.dep <= j.dep));
       if (!out.some(o => o.dep === j.dep && o.arr === j.arr)) out.push(j);
       t = j.dep + 1;
@@ -443,6 +458,7 @@ function makeEngine(N) {
       const c = O[j];
       if (C.arr[c] <= best) break;
       const ti = C.inst[c];
+      if (skipT(q, ti)) continue;
       if (Tbuf[ti] < 0) { if (C.arr[c] <= Aa[C.to[c]]) Tbuf[ti] = c; else continue; }
       const d = C.dep[c], s = C.from[c], e = Tbuf[ti];
       if (d > Dd[s]) { Dd[s] = d; pDc[s] = c; pDe[s] = e; pDf[s] = -1; if (isO[s] && d - OW[s] > best) best = d - OW[s]; }
@@ -482,19 +498,181 @@ function makeEngine(N) {
   // Līdz `count` variantiem, kas ierodas līdz tA; katrs nākamais ierodas agrāk.
   function planArr(q, count = 5) {
     let t = q.tA, out = [];
+    const tr = q.via === 'rail';
     for (let n = 0; n < count + 4 && out.length < count; n++) {
-      const { C, F, best } = scanArr({ ...q, tA: t });
-      if (best <= -INF) break;
-      let o = -1;
-      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] - OW[x] > Dd[o] - OW[o])) o = x;
-      const j = hubWalks(extractArr(C, F, o), q);
+      let j;
+      if (tr) {
+        j = hubWalks(scanTrArr({ ...q, tA: t }), q);
+        if (j && j.rides && j.loop) { t = j.arr - 1; continue; }
+      } else {
+        const { C, F, best } = scanArr({ ...q, tA: t });
+        if (best <= -INF) break;
+        let o = -1;
+        for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] - OW[x] > Dd[o] - OW[o])) o = x;
+        j = hubWalks(extractArr(C, F, o), q);
+      }
       if (!j || !j.rides) break;
-      if (j.rides > 1 && !q.noAlt) j.alt = fewerAlt(q, j, j.dep - FEWER_SLACK, t);
+      if (j.rides > 1 && !q.noAlt && !tr) j.alt = fewerAlt(q, j, j.dep - FEWER_SLACK, t);
       out = out.filter(x => !(x.arr >= j.arr && x.dep <= j.dep));
       if (!out.some(x => x.dep === j.dep && x.arr === j.arr)) out.push(j);
       t = j.arr - 1;
     }
     return withAlts(out.sort((a, b) => a.dep - b.dep), true);
+  }
+
+  // ---------- Filtrs "Ar vilcienu": braucieni ar vismaz vienu vilcienu (CSA divos slāņos) ----------
+  // Slānis 0 — vēl nav braukts ar vilcienu, slānis 1 — vilciens jau bijis. Autobuss slāni nemaina, vilciens pārceļ uz 1.
+  // Galamērķis derīgs tikai 1. slānī. Tā atrod arī jauktus savienojumus (vilciens līdz Skrīveriem + autobuss),
+  // ko bieža autobusu maršrutā 5 ātrākie varianti aizsedz. Vilciens skaitās tikai no TR_MIN min brauciena — citādi
+  // ātrākais "variants ar vilcienu" ir autobuss + 3–6 min vilciens (Rīga → Zemitāni, Jugla → Šmerlis) + autobuss.
+  const TE1 = new Int32Array(nT * 3), TR_MIN = 15;
+  function scanTr(q) {
+    const { day, t0, origins, targets, maxT = INF, minChange = 5, radius = 500 } = q;
+    curMC = minChange;
+    setHubs(q);
+    const C = conns(day), F = foot(radius), n = nS, N2 = 2 * n;
+    LS.fill(INF, 0, N2); LB.fill(INF, 0, N2); LC.fill(-1, 0, N2); LE.fill(-1, 0, N2); LF.fill(-1, 0, N2);
+    Tbuf.fill(-1); TE1.fill(-1); isT.fill(0);
+    for (const t of targets) isT[t] = 1;
+    let best = INF;
+    const relax = (s, a, k, ride) => {
+      for (let j = F.start[s]; j < F.start[s + 1]; j++) {
+        const v = F.to[j], x = k * n + v, t = a + F.w[j];
+        if (t < LS[x] && t <= maxT) {
+          LS[x] = t; LB[x] = a + (ride ? chg(F, j, minChange) : Math.max(F.w[j], minChange)); LC[x] = -1; LF[x] = s;
+          if (k && isT[v] && t + TW[v] < best) best = t + TW[v];
+        }
+      }
+    };
+    const upd = (k, v, a, i, e, kb) => {
+      const x = k * n + v;
+      if (a >= LS[x]) return;
+      LS[x] = a; LB[x] = a + minChange; LC[x] = i; LE[x] = e; LF[x] = -1; LK[x] = kb;
+      if (k && isT[v] && a + TW[v] < best) best = a + TW[v];
+      relax(v, a, k, true);
+    };
+    for (const o of origins) { const t = t0 + OW[o]; if (t < LS[o]) { LS[o] = t; LB[o] = t; LF[o] = -2; } }
+    for (const o of origins) if (LF[o] === -2) relax(o, LS[o], 0, false);
+    let lo = 0, hi = C.n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (C.dep[m] < t0) lo = m + 1; else hi = m; }
+    for (let i = lo; i < C.n; i++) {
+      const d = C.dep[i];
+      if (d >= best || d > maxT) break;
+      const ti = C.inst[i], u = C.from[i];
+      if (Tbuf[ti] < 0 && LB[u] <= d) Tbuf[ti] = i;
+      if (TE1[ti] < 0 && LB[n + u] <= d) TE1[ti] = i;
+      if (Tbuf[ti] < 0 && TE1[ti] < 0) continue;
+      const a = C.arr[i], v = C.to[i];
+      if (a > maxT) continue;
+      const b0 = Tbuf[ti], b1 = TE1[ti];
+      if (b0 >= 0) upd(tRail[(ti / 3) | 0] && a - C.dep[b0] >= TR_MIN ? 1 : 0, v, a, i, b0, 0);
+      if (b1 >= 0) upd(1, v, a, i, b1, 1);
+    }
+    let tg = -1;
+    for (const t of targets) if (LS[n + t] < INF && (tg < 0 || LS[n + t] + TW[t] < LS[n + tg] + TW[tg])) tg = t;
+    if (tg < 0) return null;
+    const legs = [];
+    let s = tg, k = 1, g = 0;
+    while (LF[k * n + s] !== -2 && g++ < 80) {
+      const x = k * n + s;
+      if (LF[x] >= 0) {
+        const p = LF[x];
+        let m = 0, w = 0;
+        for (let j = F.start[p]; j < F.start[p + 1]; j++) if (F.to[j] === s) { m = F.dm[j]; w = F.w[j]; break; }
+        legs.push({ type: 'walk', from: p, to: s, m, w, arr: LS[x] });
+        s = p;
+      } else if (LC[x] >= 0) {
+        const c = LC[x], e = LE[x], inst = C.inst[c];
+        legs.push({ type: 'ride', trip: (inst / 3) | 0, off: (inst % 3) - 1, k1: C.k[e], k2: C.k[c] + 1, from: C.from[e], to: s, dep: C.dep[e], arr: C.arr[c] });
+        s = C.from[e]; k = LK[x];
+      } else return null;
+    }
+    if (k !== 0) return null;
+    legs.reverse();
+    return finalizeTr(legs);
+  }
+  // apgrieztais variants ("ierasties līdz" un vēlākā izbraukšana ar to pašu ierašanos); slānis 1 — atlikušajā ceļā ir vilciens
+  const N2 = 2 * nS, RD = new Int32Array(N2), RA = new Int32Array(N2), RB = new Int32Array(N2),
+    rDc = new Int32Array(N2), rDe = new Int32Array(N2), rDf = new Int32Array(N2), rDk = new Int8Array(N2),
+    rAc = new Int32Array(N2), rAe = new Int32Array(N2), rAf = new Int32Array(N2), rAk = new Int8Array(N2),
+    rBc = new Int32Array(N2), rBe = new Int32Array(N2), rBk = new Int8Array(N2);
+  function scanTrArr(q) {
+    const { day, tA, origins, targets, minChange = 5, radius = 500 } = q;
+    curMC = minChange;
+    setHubs(q);
+    const C = conns(day), F = foot(radius), O = byArr(C), NEG = -INF, n = nS;
+    RD.fill(NEG); RA.fill(NEG); RB.fill(NEG); rDc.fill(-1); rDe.fill(-1); rDf.fill(-1); rAc.fill(-1); rAe.fill(-1); rAf.fill(-1); rBc.fill(-1); rBe.fill(-1);
+    isO.fill(0); isT.fill(0); Tbuf.fill(-1); TE1.fill(-1);
+    for (const o of origins) isO[o] = 1;
+    let best = NEG;
+    for (const t of targets) { isT[t] = 1; RD[t] = tA - TW[t]; RA[t] = tA - TW[t]; }
+    for (const t of targets) for (let j = F.start[t]; j < F.start[t + 1]; j++) {
+      const v = F.to[j], w = tA - TW[t] - F.w[j];
+      if (w > RD[v]) { RD[v] = w; rDf[v] = t; rDc[v] = -1; }
+      if (w > RA[v]) { RA[v] = w; rAf[v] = t; rAc[v] = -1; }
+    }
+    const upd = (k, s, d, c, e, ke) => {
+      const x = k * n + s;
+      if (d > RD[x]) { RD[x] = d; rDc[x] = c; rDe[x] = e; rDk[x] = ke; rDf[x] = -1; if (k && isO[s] && d - OW[s] > best) best = d - OW[s]; }
+      if (d > RB[x]) { RB[x] = d; rBc[x] = c; rBe[x] = e; rBk[x] = ke; }
+      if (d - minChange > RA[x]) { RA[x] = d - minChange; rAc[x] = c; rAe[x] = e; rAk[x] = ke; rAf[x] = -1; }
+      for (let j = F.start[s]; j < F.start[s + 1]; j++) {
+        const v = F.to[j], y = k * n + v, vD = d - F.w[j], vA = d - chg(F, j, minChange);
+        if (vD > RD[y]) { RD[y] = vD; rDf[y] = s; rDc[y] = -1; if (k && isO[v] && vD - OW[v] > best) best = vD - OW[v]; }
+        if (vA > RA[y]) { RA[y] = vA; rAf[y] = s; rAc[y] = -1; }
+      }
+    };
+    let lo = 0, hi = C.n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (C.arr[O[m]] > tA) lo = m + 1; else hi = m; }
+    for (let j = lo; j < C.n; j++) {
+      const c = O[j];
+      if (C.arr[c] <= best) break;
+      const ti = C.inst[c], v = C.to[c];
+      if (Tbuf[ti] < 0 && C.arr[c] <= RA[v]) Tbuf[ti] = c;
+      if (TE1[ti] < 0 && C.arr[c] <= RA[n + v]) TE1[ti] = c;
+      if (Tbuf[ti] < 0 && TE1[ti] < 0) continue;
+      const d = C.dep[c], s = C.from[c];
+      const e0 = Tbuf[ti], e1 = TE1[ti];
+      if (e0 >= 0) upd(tRail[(ti / 3) | 0] && C.arr[e0] - d >= TR_MIN ? 1 : 0, s, d, c, e0, 0);
+      if (e1 >= 0) upd(1, s, d, c, e1, 1);
+    }
+    let o = -1;
+    for (const x of origins) if (RD[n + x] > NEG && (o < 0 || RD[n + x] - OW[x] > RD[n + o] - OW[o])) o = x;
+    if (o < 0) return null;
+    const legs = [];
+    let s = o, k = 1, lvl = 'D', g = 0;
+    while (!(isT[s] && k === 0) && g++ < 80) {
+      const x = k * n + s;
+      const c = lvl === 'D' ? rDc[x] : lvl === 'A' ? rAc[x] : rBc[x], e = lvl === 'D' ? rDe[x] : lvl === 'A' ? rAe[x] : rBe[x],
+        f = lvl === 'D' ? rDf[x] : lvl === 'A' ? rAf[x] : -1, ke = lvl === 'D' ? rDk[x] : lvl === 'A' ? rAk[x] : rBk[x];
+      if (f >= 0) {
+        let m = 0, w = 0;
+        for (let j = F.start[s]; j < F.start[s + 1]; j++) if (F.to[j] === f) { m = F.dm[j]; w = F.w[j]; break; }
+        legs.push({ type: 'walk', from: s, to: f, m, w, arr: 0 });
+        s = f; lvl = 'B';
+      } else if (c >= 0 && e >= 0) {
+        const inst = C.inst[c];
+        legs.push({ type: 'ride', trip: (inst / 3) | 0, off: (inst % 3) - 1, k1: C.k[c], k2: C.k[e] + 1, from: s, to: C.to[e], dep: C.dep[c], arr: C.arr[e] });
+        s = C.to[e]; k = ke; lvl = 'A';
+      } else return null;
+    }
+    if (!isT[s] || k !== 0) return null;
+    const j = finalizeTr(legs);
+    if (j && legs.length === 1 && legs[0].type === 'walk') { legs[0].dep = RD[n + o]; legs[0].arr = legs[0].dep + legs[0].w; }
+    return j && { ...j, dep: legs[0].dep, arr: legs[legs.length - 1].arr };
+  }
+  // kā finalize, bet saīsināšana nedrīkst izmest (vai saīsināt) vienīgo vilcienu
+  // `loop` — brauciens atgriežas jau apmeklētā pieturā (vilciens Rīga → Imanta → Rīga tikai tāpēc, lai būtu vilciens)
+  function finalizeTr(legs) {
+    const keep = legs.map(L => ({ ...L }));
+    let j = finalize(legs);
+    if (!(j && j.legs.some(L => L.type === 'ride' && tRail[L.trip] && L.arr - L.dep >= TR_MIN))) {
+      timeWalks(keep);
+      const rides = keep.filter(l => l.type === 'ride');
+      j = rides.length ? { legs: keep, dep: keep[0].dep, arr: keep[keep.length - 1].arr, transfers: rides.length - 1, rides: rides.length } : null;
+    }
+    if (j) { const seen = new Set([j.legs[0].from]); for (const L of j.legs) { if (seen.has(L.to)) { j.loop = true; break; } seen.add(L.to); } }
+    return j;
   }
 
   // Sasniedzamība: agrākais ierašanās laiks katrā pieturā līdz maxT.

@@ -75,6 +75,7 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .f input,.f select{width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;padding:3px;margin:0;background:var(--panel)}
+.seg3{grid-template-columns:1fr 1fr 1fr;margin-top:10px}.f .seg3 label{font-size:14px;text-align:center;line-height:1.2;padding:0 4px}
 .seg legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .f .seg label{margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;cursor:pointer;color:var(--mut);font-size:15px;position:relative}
 .seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
@@ -307,6 +308,11 @@ main:focus,#map:focus{outline:none}
           <div><label for="time" id="ltime" data-t="lTimeDep">Izbraukšanas laiks</label><input type="time" id="time" step="300"></div>
         </div>
         <p class="meta dtnote" id="dtnote" aria-live="polite"></p>
+        <fieldset class="seg seg3" id="tvia"><legend data-t="viaLegend">Transporta veids</legend>
+          <label><input type="radio" name="via" value="all" checked><span data-t="viaAll">Visi</span></label>
+          <label><input type="radio" name="via" value="rail"><span data-t="viaRail">Ar vilcienu</span></label>
+          <label><input type="radio" name="via" value="bus"><span data-t="viaBus">Bez vilciena</span></label>
+        </fieldset>
         <div id="reachrow" hidden>
           <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>
         </div>
