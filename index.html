@@ -20,7 +20,7 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Latvijas autobusu pieturu karte un uzraksts „Pa Latviju ar sabiedrisko transportu”, brauc.online">
+<meta property="og:image:alt" content="Latvijas sabiedriskā transporta pieturu karte un uzraksts „Pa Latviju ar sabiedrisko transportu — brauciena plānotājs ar pārsēšanos starppilsētu autobusiem un vilcieniem”, brauc.online">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="Latvijas starppilsētu un vietējās nozīmes autobusu un Vivi vilcienu maršrutu plānotājs, kas no atvērtajiem kustības saraksta datiem atrod braucienus ar pārsēšanos, arī uz mazāk apdzīvotām vietām. Lietotājs izvēlas sākuma un galamērķa pieturu, datumu un laiku, redz brauciena variantus ar biļešu cenām un līniju uz zīmētas pieturu kartes, var apskatīt, kur var aizbraukt dažu stundu laikā. Ietver arī statistiku par reisiem, pārvadātājiem, pieturām un biļešu cenām. Līdzīgs autoostas sarakstu tablo un ceļu atlantam. Pieejams latviešu un angļu valodā (Latvia bus and train trip planner, timetable statistics).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -273,7 +273,7 @@ main:focus,#map:focus{outline:none}
   <div class="hrow">
     <div class="htitle">
       <h1><svg class="sign" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="8" fill="#ffb81c"/><rect x="9" y="10" width="26" height="22" rx="4" fill="#0f3f8c"/><rect x="12" y="13" width="20" height="8" rx="1.5" fill="#fff"/><circle cx="15" cy="27" r="2" fill="#fff"/><circle cx="29" cy="27" r="2" fill="#fff"/><rect x="12" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/><rect x="28" y="32" width="4" height="4" rx="1" fill="#0f3f8c"/></svg><span data-t="title">Pa Latviju ar sabiedrisko transportu</span></h1>
-      <p class="sub" data-t="tagline">Brauciena plānotājs ar pārsēšanos starppilsētu un vietējās nozīmes reisos — arī uz vietām, kur autobuss pienāk reizi nedēļā.</p>
+      <p class="sub" data-t="tagline">Brauciena plānotājs ar pārsēšanos starppilsētu un vietējās nozīmes autobusiem un vilcieniem — arī uz vietām, kur autobuss pienāk reizi nedēļā.</p>
     </div>
     <button type="button" class="langbtn" id="lang" lang="en" aria-label="Switch to English">EN</button>
     <p class="sub" id="feedinfo"></p>
@@ -321,7 +321,7 @@ main:focus,#map:focus{outline:none}
       <div id="out"></div>
     </section>
     <div class="mapwrap" id="mapwrap">
-      <canvas id="map" tabindex="-1" role="img" aria-describedby="mapdesc" data-ta="mapAria" aria-label="Latvijas autobusu pieturu karte"></canvas>
+      <canvas id="map" tabindex="-1" role="img" aria-describedby="mapdesc" data-ta="mapAria" aria-label="Latvijas autobusu pieturu un vilcienu staciju karte"></canvas>
       <p id="mapdesc" class="sr" data-t="mapDesc"></p>
       <div class="maphint" id="maphint" hidden data-t="twoFingers"></div>
       <div class="mtools"><button id="ztolist" class="mob" data-ta="backToList" aria-label="Atpakaļ uz sarakstu" title="Atpakaļ uz sarakstu">↑</button><button id="zin" data-ta="zin" aria-label="Pietuvināt">+</button><button id="zout" data-ta="zout" aria-label="Attālināt">−</button><button id="zfit" data-ta="zfit" aria-label="Rādīt visu Latviju" title="Visa Latvija">⌂</button></div>
