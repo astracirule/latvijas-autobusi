@@ -12,7 +12,8 @@ mediāna, transportlīdzekļi minūtē un pazīme "lēni", ja ātrums būtiski z
   python traffic_data.py --file live.xml --sites s.xml    # pārveido jau lejupielādētas datnes (pārbaudei)
 """
 import argparse, json, os, statistics, sys
-import xml.etree.ElementTree as ET
+# XML drošība: pamatojums road_data.py pie importa
+import xml.etree.ElementTree as ET  # nosec B405
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -31,7 +32,7 @@ def first(el, name):
 
 def parse_sites(xml_bytes):
     sites = {}
-    for s in ET.fromstring(xml_bytes).iter():
+    for s in ET.fromstring(xml_bytes).iter():  # nosec B314
         if local(s.tag) != "measurementSite":
             continue
         la, lo = first(s, "latitude"), first(s, "longitude")
@@ -43,7 +44,7 @@ def parse_sites(xml_bytes):
 def parse_measurements(xml_bytes):
     """site -> minūte (ISO, UTC) -> transportlīdzekļa veids -> [skaits minūtē, vidējais ātrums km/h]"""
     data = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: [None, None])))
-    root = ET.fromstring(xml_bytes)
+    root = ET.fromstring(xml_bytes)  # nosec B314
     for sm in root.iter():
         if local(sm.tag) != "siteMeasurements":
             continue

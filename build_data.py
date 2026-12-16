@@ -8,7 +8,7 @@ Lietošana:
 
 Rezultāts: data/network.json (maršrutēšanai), data/fares.json (biļešu cenas) un data/stats.json (statistikai).
 """
-import argparse, base64, csv, datetime as dt, io, json, math, os, statistics, sys, urllib.request, zipfile
+import argparse, base64, csv, datetime as dt, io, json, math, os, shutil, statistics, sys, urllib.request, zipfile
 from collections import Counter, defaultdict
 
 DATASET = "autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos"
@@ -23,21 +23,32 @@ ID_FIELDS = ("agency_id", "route_id", "service_id", "trip_id", "stop_id", "zone_
              "origin_id", "destination_id", "contains_id", "parent_station")
 
 
+def https_open(target, timeout=300):
+    """urlopen tikai https adresēm: lejupielāžu adreses daļēji nāk no data.gov.lv API atbildes, un urlopen
+    citādi atvērtu arī file:// u. c. shēmas (bandit B310)."""
+    url = target.full_url if isinstance(target, urllib.request.Request) else target
+    if not url.lower().startswith("https://"):
+        raise ValueError(f"atļautas tikai https adreses, saņemts: {url}")
+    # shēma pārbaudīta augstāk
+    return urllib.request.urlopen(target, timeout=timeout)  # nosec B310
+
+
 def download(dest):
     os.makedirs(dest, exist_ok=True)
-    meta = json.load(urllib.request.urlopen(API + DATASET))["result"]
+    meta = json.load(https_open(API + DATASET))["result"]
     for r in meta["resources"]:
         name = r["name"].replace(".csv", "")
         if name in FILES:
             print("  lejupielādē", r["name"], file=sys.stderr)
-            urllib.request.urlretrieve(r["url"], os.path.join(dest, name + ".csv"))
+            with https_open(r["url"]) as src, open(os.path.join(dest, name + ".csv"), "wb") as f:
+                shutil.copyfileobj(src, f)
     # vilcieni: viens GTFS zip (vivi.lv); vajadzīgos .txt failus izpako uz dest/vivi
-    rail = json.load(urllib.request.urlopen(API + RAIL_DATASET))["result"]
+    rail = json.load(https_open(API + RAIL_DATASET))["result"]
     url = next(r["url"] for r in rail["resources"] if r["url"].lower().endswith(".zip"))
     print("  lejupielādē", url, file=sys.stderr)
     # vivi.lv atbild 403 Python noklusējuma User-Agent, tāpēc vispārīgs nosaukums
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; gtfs-build)"})
-    z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(req, timeout=120).read()))
+    z = zipfile.ZipFile(io.BytesIO(https_open(req, timeout=120).read()))
     vdir = os.path.join(dest, "vivi")
     os.makedirs(vdir, exist_ok=True)
     for name in FILES:

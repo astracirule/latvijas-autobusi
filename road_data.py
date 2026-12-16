@@ -8,7 +8,9 @@ API atslēga no vides mainīgā NPP_ROAD_KEY (GitHub Actions: repository secret)
   python road_data.py --out road.json
 """
 import argparse, json, math, os, sys, time, urllib.request
-import xml.etree.ElementTree as ET
+# XML nāk no transportdata.gov.lv. Python ≥3.7.1 ElementTree (expat) nelādē ārējās entītijas, un expat ≥2.4
+# ierobežo entītiju izvēršanu ("billion laughs"), tāpēc defusedxml kā papildu atkarība nav vajadzīga.
+import xml.etree.ElementTree as ET  # nosec B405
 from datetime import datetime, timezone
 
 API = "https://www.transportdata.gov.lv/api/v1/get/file/download-file"
@@ -26,7 +28,8 @@ def fetch(key, tries=3):
         req = urllib.request.Request(API, data=b'{"file_id":"1"}', method="POST",
                                      headers={"x-api-key": key, "Content-Type": "application/json", "User-Agent": "road-data-script"})
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            # API ir fiksēta https adrese
+            with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310
                 body = r.read()
             if not body.strip():
                 raise EmptyResponse("API atbilde ir tukša")
@@ -104,7 +107,7 @@ def empty():
 
 
 def convert(xml_bytes):
-    root = ET.fromstring(xml_bytes)
+    root = ET.fromstring(xml_bytes)  # nosec B314
     now = datetime.now(timezone.utc)
     pub = next((e.text for e in root.iter() if local(e.tag) == "publicationTime"), None)
     items, skipped = [], 0
