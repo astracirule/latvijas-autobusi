@@ -19,6 +19,7 @@ FILES = ["agency", "calendar", "calendar_dates", "routes", "stops", "stop_times"
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Vilcienu datu ID iegūst šo prefiksu, lai tie nesakristu ar autobusu datu ID (abās kopās ir, piem., pietura "201")
 RAIL_PREFIX = "v:"
+RAIL_RENAME = {"Rīga": "Rīgas pasažieru stacija"}
 ID_FIELDS = ("agency_id", "route_id", "service_id", "trip_id", "stop_id", "zone_id", "fare_id",
              "origin_id", "destination_id", "contains_id", "parent_station")
 
@@ -253,6 +254,8 @@ def main():
             sname[i] = st_near[0][1]
         elif near and min(near) > 1.5:
             sname[i] += " (stacija)"
+        # Vivi galvenā stacija saucas tikai "Rīga" — izskatās pēc pilsētas, nevis stacijas
+        sname[i] = RAIL_RENAME.get(sname[i], sname[i])
 
     # ---------- vietas: vienāda nosaukuma pieturas līdz 1,5 km ----------
     parent = list(range(len(used)))

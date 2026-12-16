@@ -66,7 +66,7 @@ async function getJSON(url, label) {
 
 // ---------- vietu meklēšana ----------
 function buildPlaces() {
-  places = N.places.map((p, i) => ({ id: i, n: p.n, h: p.h, s: p.s, w: E.placeWk[i], k: norm(p.n) }));
+  places = N.places.map((p, i) => (r => ({ id: i, n: p.n, h: p.h, s: p.s, w: E.placeWk[i], rail: r, k: norm(p.n), kx: r ? norm(p.n + ' stacija station') : null }))(p.s.some(s => E.isRail[s])));
   // autoostām pievieno "un apkārtne" grupu — visas pieturas 2 km rādiusā (ērti pārsēšanās meklēšanai)
   const extra = [];
   for (const p of places) if (/\bS?AO$/.test(p.n)) {
@@ -91,7 +91,9 @@ function search(q) {
   if (!q) return [];
   const r = [];
   for (const p of places) {
-    let sc = p.k === q || p.ak === q ? 0 : p.k.startsWith(q) || p.ak?.startsWith(q) ? 1 : p.k.includes(' ' + q) || p.k.includes('(' + q) ? 2 : p.k.includes(q) ? 3 : 9;
+    // stacijas atrod arī ar vārdu "stacija" ("Sigulda stacija"), bet precīza nosaukuma sakritība paliek pirmā
+    const k = p.kx || p.k;
+    let sc = p.k === q || p.ak === q ? 0 : k.startsWith(q) || p.ak?.startsWith(q) ? 1 : k.includes(' ' + q) || k.includes('(' + q) ? 2 : k.includes(q) ? 3 : 9;
     if (sc < 9) r.push([sc, -p.w, p]);
   }
   r.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -106,7 +108,7 @@ function setupAC(id) {
     // vienāda nosaukuma vietām (piem., četri „Ērgļi”) pievieno tuvāko pilsētu, lai tās var atšķirt
     const dup = new Set(items.map(p => p.n).filter((n, i, a) => a.indexOf(n) !== i));
     list.innerHTML = none ? `<li class="none" role="option" aria-disabled="true" aria-selected="false">${t('acNone', esc(inp.value.trim()))}</li>`
-      : items.map((p, i) => `<li role="option" id="${id}-o${i}" aria-selected="${i === act}" data-i="${i}"><span>${esc(p.n)}</span><small>${dup.has(p.n) ? nearCity(p) + '<br>' : ''}${esc(p.h)}<br>${t('depsWeek', num(p.w))}${t('aoNote') && /\bS?AO\b/.test(p.n) ? '<br>' + t('aoNote') : ''}</small></li>`).join('');
+      : items.map((p, i) => `<li role="option" id="${id}-o${i}" aria-selected="${i === act}" data-i="${i}"><span>${p.rail ? `<span class="stn">${TR_ICON}</span>` : ''}${esc(p.n)}</span><small>${p.rail ? `<b class="stl">${t('station')}</b><br>` : ''}${dup.has(p.n) ? nearCity(p) + '<br>' : ''}${esc(p.h)}<br>${t('depsWeek', num(p.w))}${t('aoNote') && /\bS?AO\b/.test(p.n) ? '<br>' + t('aoNote') : ''}</small></li>`).join('');
     list.hidden = !items.length && !none; inp.setAttribute('aria-expanded', String(!list.hidden));
     if (act >= 0) inp.setAttribute('aria-activedescendant', `${id}-o${act}`);
   };
@@ -183,7 +185,9 @@ function setTimeLabel() { const l = $('#ltime'); l.dataset.t = tmode() === 'arr'
 function saveForm() {
   store.set('form', { from: sel.from && [sel.from.n, sel.from.h], to: sel.to && [sel.to.n, sel.to.h], walk: $('#walk').value, chg: $('#chg').value, hrs: $('#hrs').value, tm: tmode() });
 }
-function findSaved(v) { return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
+// pārdēvētas vietas (build_data.py RAIL_RENAME), lai saglabātie iecienītie maršruti un forma nepazūd
+const RENAMED = { 'Rīga': 'Rīgas pasažieru stacija' };
+function findSaved(v) { if (v && RENAMED[v[0]] && !places.some(p => p.n === v[0])) v = [RENAMED[v[0]], v[1]]; return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
 
 const plain = h => String(h).replace(/<[^>]+>/g, '');
 function status(msg) { const el = $('#status'); el.textContent = ''; setTimeout(() => { el.textContent = plain(msg); }, 60); }
@@ -274,18 +278,20 @@ function trainAlts(A, B, q, js) {
 const nightX = (a, b) => { const w = b.dep - a.arr, d = Math.floor(a.arr / 1440); return w >= 360 || (w >= 120 && (Math.floor(b.dep / 1440) !== d || a.arr % 1440 < 300)); };
 const jNight = j => { let p = null; for (const L of j.legs) if (L.type === 'ride') { if (p && nightX(p, L)) return N.stops.name[L.from]; p = L; } return null; };
 // "… un apkārtne": ja brauciens sākas/beidzas citā pieturā, parāda, cik tālu tā ir no autoostas
+// stacijas nosaukums ar vilciena ikonu (ekrāna lasītājam — vārds "stacija")
+const stName = s => E.isRail[s] ? `<span class="stn" role="img" aria-label="${esc(t('station'))}">${TR_ICON}</span>${esc(N.stops.name[s])}` : esc(N.stops.name[s]);
 const hubNote = (P, s) => { if (!P?.ext || P.a == null || s === P.a) return ''; const m = E.dist(P.a, s); return m < 150 ? '' : `<div class="info hub">${t('hubDist', distTxt(m), esc(P.base))}</div>`; };
 // prev — iepriekšējais brauciens; walk — gājiens tieši pirms šī posma (gaidīšanu skaita no tā beigām, ne no izkāpšanas)
 function legHTML(L, prev, hub = '', walk = null) {
   if (L.type === 'walk') {
-    return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail w"><i style="border-color:var(--walk)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[L.from])}</div>${hub}<div class="info">${t('walkLeg', num(L.m), esc(N.stops.name[L.to]), L.w)}</div></div></li>`;
+    return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail w"><i style="border-color:var(--walk)"></i></span><div class="bd"><div class="st">${stName(L.from)}</div>${hub}<div class="info">${t('walkLeg', num(L.m), esc(N.stops.name[L.to]), L.w, E.isRail[L.to])}</div></div></li>`;
   }
   const T = E.trips[L.trip], R = N.routes[T.r], off = L.off * 1440;
   const here = walk && prev ? walk.arr : prev?.arr, wait = prev ? L.dep - here : 0;
   const mid = [];
   for (let k = L.k1 + 1; k < L.k2; k++) mid.push(`<li>${hm(T.arr[k] + off)} ${esc(N.stops.name[T.s[k]])}</li>`);
   return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail${R[3] === 2 ? ' tr' : ''}"><i></i></span><div class="bd">
-    <div class="st">${esc(N.stops.name[L.from])}</div>${hub}
+    <div class="st">${stName(L.from)}</div>${hub}
     ${prev && wait > 0 ? `<div class="info${wait >= 180 ? ' longw' : ''}">${t('transferWait', dur(wait), hm(here), nightX(prev, L))}</div>` : ''}
     <div class="info">${rChip(R)} ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
     <div class="info nowl" data-trip="${L.trip}" data-sd="${lastPlan.q.day + L.off}" data-k2="${L.k2}" hidden></div>
@@ -346,7 +352,7 @@ function renderPlan() {
       <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.fewer != null ? ` · <b class="fewer">${t('fewerChg', j.fewer, arr)}</b>` : ''}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
       <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null)).join('')}
-        <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
+        <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${stName(j.legs[j.legs.length - 1].to)}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
       <button type="button" class="btn ghost sm tomap">${t('showMap')}</button>
     </article>`;
   }).join(''); })() + `</div>${(xs => xs.length ? `<div class="msg gonebox tralt"><p>${TR_ICON} ${t('trainAlt', xs.length)}</p>${xs.map(x => `<button type="button" class="btn ghost sm" data-tm="${arr ? x.arr + x.wb : x.dep - x.wa}">${hm(x.dep)} ${esc(N.stops.name[x.from])} → ${hm(x.arr)} ${esc(N.stops.name[x.to])}</button>`).join('')}</div>` : '')(trainAlts(A, B, q, js))}<p class="meta">${t('priceNote')}</p><p><button class="btn ghost" id="more" type="button">${t(arr ? 'earlier' : 'more')}</button></p>`;
@@ -996,6 +1002,9 @@ function drawMap() {
     legend.hidden = true;
     ctx.fillStyle = col.dot;
     for (let i = 0; i < E.nS; i++) ctx.fillRect(px(SX[i]) - r / 2, py(SY[i]) - r / 2, r, r);
+    // dzelzceļa stacijas — lielāki violeti punkti ar maliņu, lai atšķiras no pieturām
+    ctx.fillStyle = col.train; ctx.strokeStyle = col.bg; ctx.lineWidth = 1;
+    for (const i of railStops()) { ctx.beginPath(); ctx.arc(px(SX[i]), py(SY[i]), r + 1, 0, 7); ctx.fill(); ctx.stroke(); }
   }
   const hasRoad = drawRoad();
   let nTraf = 0;
@@ -1093,7 +1102,7 @@ function drawMap() {
   if (view.sc >= 6) {
     const minW = view.sc >= 20 ? 1 : view.sc >= 12 ? 20 : 80, cand = [];
     for (let i = 0; i < E.nS; i++) { if (E.wk[i] < minW) continue; const x = px(SX[i]), y = py(SY[i]); if (x > 4 && y > 14 && x < W - 70 && y < H - 4) cand.push(i); }
-    cand.sort((a, b) => E.wk[b] - E.wk[a]);
+    cand.sort((a, b) => E.isRail[b] - E.isRail[a] || E.wk[b] - E.wk[a]); // stacijas vispirms
     ctx.font = '500 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
     let n = 0, seen = new Set();
     for (const i of cand) {
@@ -1117,9 +1126,10 @@ function drawMap() {
     const jTr = j.legs.some(isTrain);
     if (pb.length || hasRoad || nTraf || jTr) {
       legend.hidden = false;
-      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${jTr ? `<div><span class="rline" style="background:${col.train}"></span>${t('legTrain')}</div>` : ''}${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
+      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${jTr ? `<div><span class="rline" style="background:${col.train}"></span>${t('legTrain')}</div>` : ''}${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}${STN_LEG()}`;
     }
-  } else if (curView === 'plan' && (hasRoad || nTraf)) { legend.hidden = false; legend.innerHTML = [hasRoad ? roadLegHTML() : '', nTraf ? trafLegHTML() : ''].filter(Boolean).map(x => `<div>${x}</div>`).join(''); }
+  } else if (curView === 'plan' && (hasRoad || nTraf)) { legend.hidden = false; legend.innerHTML = [hasRoad ? roadLegHTML() : '', nTraf ? trafLegHTML() : ''].filter(Boolean).map(x => `<div>${x}</div>`).join('') + STN_LEG(); }
+  if (curView === 'plan' && legend.hidden) { legend.hidden = false; legend.innerHTML = STN_LEG(); }
   if (curView === 'live' && live.at) {
     const selB = live.sel && live.list.find(b => b.key === live.sel);
     if (selB) {
@@ -1142,7 +1152,7 @@ function drawMap() {
       drawBus(x, y, true, busAng(E.trips[selB.ti], selB)); ctx.textAlign = 'center'; label(nm, x, y - 16, { size: 14 });
     }
     legend.hidden = false;
-    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}`;
+    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}${STN_LEG()}`;
   }
   drawPopRing();
 }
@@ -1159,7 +1169,8 @@ function toMap() {
   (back && back.offsetParent ? back : $('#map')).focus({ preventScroll: true });
 }
 // pieturas paskaidrojums kartē: retām vietām maršruts (pēc tā tās atšķir), lielām — tikai atiešanu skaits (viens maršruts maldinātu)
-const placeHint = (p, s) => (p.w >= 150 ? '' : esc(p.h) + ' · ') + t('depsWeek', num(E.wk[s]));
+const placeHint = (p, s) => (E.isRail[s] ? t('station') + ' · ' : '') + (p.w >= 150 ? '' : esc(p.h) + ' · ') + t('depsWeek', num(E.wk[s]));
+const STN_LEG = () => `<div><span class="sdot"></span>${t('legStation')}</div>`;
 function nearest(mx, my, maxd = 12) {
   let b = -1, bd = maxd * maxd;
   for (let i = 0; i < E.nS; i++) { const dx = px(SX[i]) - mx, dy = py(SY[i]) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = i; } }
