@@ -10,14 +10,53 @@ Nemainītas datu kopijas (data/*.json) paliek arī vecajās vietās: ja lapa atv
 un vecā versija vairs nav pieejama, app.js ielādē tās.
 
 Lokāli (python -m http.server) šis skripts nav vajadzīgs: bez window.ASSETS app.js lieto parastos ceļus.
+
+Drošība: _headers visām lapām liek HSTS, CSP un citas drošības galvenes (OWASP Secure Headers).
+CSP atļauj tikai index.html iekļautos <script> blokus pēc to sha256, ko aprēķina šeit no gatavā HTML,
+jo window.ASSETS mainās ar katru publicēšanu. Ja pievieno jaunu ārēju avotu (fetch, skripts, fonts),
+tas jāieraksta CSP, citādi pārlūks to bloķēs. Rodas arī .well-known/security.txt ar derīgumu gadu uz priekšu
+(lapa tiek pārbūvēta katru dienu, tāpēc tas nekad nenoveco).
 """
-import hashlib, json, os, shutil, sys
+import base64, datetime, hashlib, json, os, re, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "_site")
 SCRIPTS = ["consent.js", "i18n.js", "engine.js", "app.js"]
 DATA = ["data/network.json", "data/fares.json", "data/stats.json"]
 STATIC = ["favicon.svg", "favicon.ico", "apple-touch-icon.png", "og-image.png"]
+
+CSP = {
+    "default-src": ["'self'"],
+    # + iekļauto <script> bloku jaucējvērtības; GTM ielādē tikai pēc piekrišanas (consent.js)
+    "script-src": ["'self'", "https://www.googletagmanager.com"],
+    # style="" atribūti HTML un JS veidotajā saturā
+    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+    "font-src": ["https://fonts.gstatic.com"],
+    "img-src": ["'self'", "data:", "https://*.google-analytics.com", "https://*.googletagmanager.com"],
+    # road.json/traffic.json no GitHub, atsauksmju forma, Google Analytics 4
+    "connect-src": ["'self'", "https://raw.githubusercontent.com", "https://api.web3forms.com",
+                    "https://*.google-analytics.com", "https://*.analytics.google.com",
+                    "https://*.googletagmanager.com"],
+    "frame-ancestors": ["'self'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "object-src": ["'none'"],
+}
+SECURITY = """\
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: %s
+"""
+SECURITY_TXT = """\
+Contact: https://github.com/astracirule/latvijas-autobusi/security/advisories/new
+Expires: %s
+Preferred-Languages: lv, en
+Canonical: https://brauc.online/.well-known/security.txt
+"""
 
 HEADERS = """\
 /v/*
@@ -53,6 +92,18 @@ def versioned(p, b):
     return v
 
 
+def security_headers(html):
+    """_headers bloks /* ar CSP, kurā ir visu index.html iekļauto <script> bloku sha256."""
+    if re.search(r"<script(?![^>]*\ssrc=)[^>]+>", html):
+        sys.exit("index.html: iekļautam <script> ir atribūti; CSP jaucējvērtības to neaptver")
+    hashes = ["'sha256-%s'" % base64.b64encode(hashlib.sha256(s.encode("utf-8")).digest()).decode()
+              for s in re.findall(r"<script>(.*?)</script>", html, re.S)]
+    if re.search(r"\son[a-z]+=", html, re.I):
+        sys.exit("index.html: atrasts on…= notikumu atribūts; CSP to bloķēs")
+    csp = dict(CSP, **{"script-src": CSP["script-src"] + hashes})
+    return SECURITY % "; ".join("%s %s" % (k, " ".join(v)) for k, v in csp.items())
+
+
 def main():
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
@@ -80,7 +131,9 @@ def main():
     write("index.html", html.encode("utf-8"))
     for p in STATIC:
         write(p, read(p))
-    write("_headers", HEADERS.encode("utf-8"))
+    write("_headers", (security_headers(html) + HEADERS).encode("utf-8"))
+    expires = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0) + datetime.timedelta(days=365)
+    write(".well-known/security.txt", (SECURITY_TXT % expires.strftime("%Y-%m-%dT%H:%M:%SZ")).encode("utf-8"))
     for k, v in assets.items():
         print(k, "->", v)
 
