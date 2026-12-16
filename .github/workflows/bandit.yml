@@ -1,0 +1,37 @@
+# Python koda drošības pārbaude ar bandit (https://bandit.readthedocs.io).
+# Ja bandit kaut ko atrod, darbs neizdodas; HTML atskaite (atskaite.html) ir pieejama kā artefakts.
+# Publicēšanu (pages.yml) neaptur — tā darbojas atsevišķi, lai ikdienas datu atjaunošana nebūtu atkarīga no šīs pārbaudes.
+name: Bandit drošības pārbaude
+
+on:
+  push:
+    branches: [main]
+    paths: ["**.py", ".github/workflows/bandit.yml"]
+  pull_request:
+    paths: ["**.py", ".github/workflows/bandit.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bandit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalēt bandit
+        run: pip install --disable-pip-version-check "bandit==1.9.4"
+      - name: HTML atskaite
+        run: bandit -r . -f html -o atskaite.html || true
+      - name: Pārbaude (atrades → kļūda)
+        run: bandit -r .
+      - name: Saglabāt atskaiti
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandit-atskaite
+          path: atskaite.html
+          retention-days: 30
