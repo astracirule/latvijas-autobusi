@@ -215,8 +215,24 @@ function makeEngine(N) {
     return legs;
   }
   // kājāmgājiena laiki: iziet tieši tik agri, lai paspētu uz nākamo reisu; kopsavilkums
+  // Ja reiss pa ceļam jau iebrauc galamērķī, izkāpj tur un pārējos posmus atmet. "Ierasties līdz" meklē vēlāko
+  // izbraukšanu un ar to pašu izbraukšanu var izvēlēties ceļu garām galamērķim un atpakaļ
+  // (Rīga → Rīteri → Skrīveru institūts, Rīga → Pļaviņas → nakts → Skrīveri), lai gan autobuss pietur galamērķī.
+  function trimAtTarget(legs) {
+    for (let i = 0; i < legs.length; i++) {
+      const L = legs[i];
+      if (L.type !== 'ride') continue;
+      const T = trips[L.trip];
+      for (let k = L.k1 + 1; k < L.k2; k++) if (isT[T.s[k]]) {
+        L.k2 = k; L.to = T.s[k]; L.arr = T.arr[k] + L.off * 1440; legs.length = i + 1;
+        return legs;
+      }
+    }
+    return legs;
+  }
   function finalize(legs) {
     if (!legs.length) return null;
+    trimAtTarget(legs);
     shortcut(legs);
     for (let i = 0; i < legs.length; i++) {
       const L = legs[i];
