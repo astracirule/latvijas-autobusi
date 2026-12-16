@@ -273,17 +273,18 @@ const nightX = (a, b) => { const w = b.dep - a.arr, d = Math.floor(a.arr / 1440)
 const jNight = j => { let p = null; for (const L of j.legs) if (L.type === 'ride') { if (p && nightX(p, L)) return N.stops.name[L.from]; p = L; } return null; };
 // "… un apkārtne": ja brauciens sākas/beidzas citā pieturā, parāda, cik tālu tā ir no autoostas
 const hubNote = (P, s) => { if (!P?.ext || P.a == null || s === P.a) return ''; const m = E.dist(P.a, s); return m < 150 ? '' : `<div class="info hub">${t('hubDist', distTxt(m), esc(P.base))}</div>`; };
-function legHTML(L, prev, hub = '') {
+// prev — iepriekšējais brauciens; walk — gājiens tieši pirms šī posma (gaidīšanu skaita no tā beigām, ne no izkāpšanas)
+function legHTML(L, prev, hub = '', walk = null) {
   if (L.type === 'walk') {
     return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail w"><i style="border-color:var(--walk)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[L.from])}</div>${hub}<div class="info">${t('walkLeg', num(L.m), esc(N.stops.name[L.to]), L.w)}</div></div></li>`;
   }
   const T = E.trips[L.trip], R = N.routes[T.r], off = L.off * 1440;
-  const wait = prev ? L.dep - prev.arr : 0;
+  const here = walk && prev ? walk.arr : prev?.arr, wait = prev ? L.dep - here : 0;
   const mid = [];
   for (let k = L.k1 + 1; k < L.k2; k++) mid.push(`<li>${hm(T.arr[k] + off)} ${esc(N.stops.name[T.s[k]])}</li>`);
   return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail${R[3] === 2 ? ' tr' : ''}"><i></i></span><div class="bd">
     <div class="st">${esc(N.stops.name[L.from])}</div>${hub}
-    ${prev && wait > 0 ? `<div class="info${wait >= 180 ? ' longw' : ''}">${t('transferWait', dur(wait), hm(prev.arr), nightX(prev, L))}</div>` : ''}
+    ${prev && wait > 0 ? `<div class="info${wait >= 180 ? ' longw' : ''}">${t('transferWait', dur(wait), hm(here), nightX(prev, L))}</div>` : ''}
     <div class="info">${rChip(R)} ${esc(R[1])} · ${esc(N.agencies[R[2]])}</div>
     <div class="info nowl" data-trip="${L.trip}" data-sd="${lastPlan.q.day + L.off}" data-k2="${L.k2}" hidden></div>
     <div class="info roadw" data-trip="${L.trip}" data-k1="${L.k1}" data-k2="${L.k2}" data-at="${lastPlan.q.day * 1440 + L.dep}" hidden></div>
@@ -342,7 +343,7 @@ function renderPlan() {
     return sep + `<article class="jc${tr ? ' has-tr' : ''}" data-i="${i}" aria-current="${i === selJ}">
       <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.fewer != null ? ` · <b class="fewer">${t('fewerChg', j.fewer, arr)}</b>` : ''}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
-      <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from))).join('')}
+      <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null)).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
       <button type="button" class="btn ghost sm tomap">${t('showMap')}</button>
     </article>`;
