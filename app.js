@@ -203,7 +203,7 @@ function runPlan(more) {
   setPlace('from', A); setPlace('to', B); fieldErr('from', null); fieldErr('to', null); saveForm();
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
   const arr = q.mode === 'arr', cont = more && lastPlan && lastPlan.js.length;
-  if (cont) { if (arr) q.tA = Math.min(...lastPlan.js.map(j => j.arr)) - 1; else q.t0 = lastPlan.js[lastPlan.js.length - 1].dep + 1; }
+  if (cont) { if (arr) q.tA = Math.min(...lastPlan.js.map(j => j.arr)) - 1; else q.t0 = Math.max(...lastPlan.js.map(j => j.dep)) + 1; }
   const js = hubLegs((arr ? E.planArr : E.plan)({ ...q, origins: A.s, targets: B.s }, 5), A, B, q);
   if (cont) {
     const add = js.filter(j => !lastPlan.js.some(o => (o.dep === j.dep && o.arr === j.arr) || rideKey(o) === rideKey(j)));
@@ -234,7 +234,7 @@ function hubLegs(js, A, B, q) {
       if (bk !== Ln.k2) { Ln.k2 = bk; Ln.to = T.s[bk]; Ln.arr = T.arr[bk] + off; j.arr = Ln.arr; }
     }
   }
-  return js.filter((j, i) => js.findIndex(o => rideKey(o) === rideKey(j)) === i).sort((a, b) => a.dep - b.dep);
+  return js.filter((j, i) => js.findIndex(o => rideKey(o) === rideKey(j)) === i).sort((a, b) => (a.sk ?? a.dep) - (b.sk ?? b.dep));
 }
 // Tiešie vilcieni no A uz B izvēlētajā dienā, ja neviens parādītais variants nav ar vilcienu: darbdienās vilciens var
 // būt viens (Rīga–Liepāja 18:20), un starp 5 autobusu variantiem tas paslīd garām. Stacijas — A/B pieturās vai
@@ -246,7 +246,7 @@ function trainAlts(A, B, q, js) {
   if (js.some(j => j.legs.some(isTrain))) return [];
   const near = P => {
     const h = P.ext ? P.a : P.s[0], m = new Map();
-    for (const r of railStops()) { let d = Infinity; for (const s of P.s) { d = Math.min(d, s === r ? 0 : E.dist(s, r)); if (!d) break; } if (d <= q.radius) m.set(r, { h: E.dist(h, r), w: walkMin(d) }); }
+    for (const r of railStops()) { let d = Infinity; for (const s of P.s) { d = Math.min(d, s === r ? 0 : E.dist(s, r)); if (!d) break; } if (d <= E.stationR(q.radius)) m.set(r, { h: E.dist(h, r), w: walkMin(d) }); }
     return m;
   };
   const a = near(A), b = near(B), out = [];
@@ -295,7 +295,7 @@ function legHTML(L, prev, hub = '') {
 function nextRunDay(A, B, q, d0) {
   for (const x of E.serviceDays(B.s, d0, 14)) {
     if (!x.trips) continue;
-    const j = E.plan({ ...q, day: x.day, t0: 0, origins: A.s, targets: B.s }, 1)[0];
+    const j = E.plan({ ...q, noAlt: true, day: x.day, t0: 0, origins: A.s, targets: B.s }, 1)[0];
     if (j && j.dep < 1440) return { day: x.day, t: j.dep };
   }
   return null;
@@ -308,10 +308,10 @@ function renderPlan() {
   if (!js.length) {
     const now0 = rigaNow();
     // šodienu nepiedāvā, ja šodien no A uz B vairs nevar aizbraukt
-    const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips && (x.day !== now0.day || (j => j && j.dep < 1440)(E.plan({ ...q, day: x.day, mode: 'dep', t0: Math.ceil(now0.m), origins: A.s, targets: B.s }, 1)[0])));
+    const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips && (x.day !== now0.day || (j => j && j.dep < 1440)(E.plan({ ...q, noAlt: true, day: x.day, mode: 'dep', t0: Math.ceil(now0.m), origins: A.s, targets: B.s }, 1)[0])));
     const arrM = q.mode === 'arr', msg = (a, b) => arrM ? t('noConnArr', a, b, hm(q.tA), dLabel(q.day), q.day > 0) : t('noConn', a, b, hm(q.t0), dLabel(q.day));
     // "ierasties līdz": piedāvā agrāko iespējamo ierašanos pēc norādītā laika
-    const nx = arrM ? E.plan({ ...q, t0: q.tA, origins: A.s, targets: B.s }, 1)[0] : null;
+    const nx = arrM ? E.plan({ ...q, noAlt: true, t0: q.tA, origins: A.s, targets: B.s }, 1)[0] : null;
     const nxDay = nx ? q.day + Math.floor(nx.arr / 1440) : 0, nxOk = nx && nxDay < N.days;
     const sug = nxOk ? t('earliestArr', hm(nx.arr % 1440), dLabel(nxDay)) : '';
     status(`${t('noConnTitle')}. ${msg(A.n, B.n)} ${sug}`);
@@ -340,7 +340,7 @@ function renderPlan() {
     const sep = seps && dDay(j) !== lastD ? `<h3 class="dsep">${t('depOn', dLabel(q.day + dDay(j)))}</h3>` : ''; lastD = dDay(j);
     const chips = j.legs.map(L => L.type === 'ride' ? rChip(N.routes[E.trips[L.trip].r]) : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
     return sep + `<article class="jc${tr ? ' has-tr' : ''}" data-i="${i}" aria-current="${i === selJ}">
-      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.fewer != null ? ` · <b class="fewer">${t('fewerChg', j.fewer, arr)}</b>` : ''}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       <span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
       <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from))).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${esc(N.stops.name[j.legs[j.legs.length - 1].to])}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>

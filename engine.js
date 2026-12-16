@@ -50,10 +50,17 @@ function makeEngine(N) {
   const dist = (a, b) => Math.hypot((lon[a] - lon[b]) * KX, (lat[a] - lat[b]) * KY);
 
   // ---------- kājāmgājēju savienojumi ----------
+  // Stacijas bieži ir tālāk no autobusu pieturām nekā parastais rādiuss (Rīgas SAO ↔ Rīgas stacija 582 m), un
+  // dzinējs tad pārsēšanos apiet pa apkārtceļiem. Tāpēc no 500 m iestatījuma starp staciju un jebkuru pieturu
+  // atļauj līdz STATION_WALK m (ar īsto gājiena laiku); "līdz 150 m" paliek, kā izvēlēts.
+  const STATION_WALK = 800;
+  const isRail = new Uint8Array(nS);
+  for (const T of trips) if (N.routes[T.r][3] === 2) for (const s of T.s) isRail[s] = 1;
+  const stationR = radius => radius >= 500 ? Math.max(radius, STATION_WALK) : radius;
   const footCache = new Map();
   function foot(radius) {
     if (footCache.has(radius)) return footCache.get(radius);
-    const cell = radius / KY, cellx = radius / KX, grid = new Map();
+    const R = stationR(radius), cell = R / KY, cellx = R / KX, grid = new Map();
     const key = (gx, gy) => gx * 100000 + gy;
     for (let i = 0; i < nS; i++) {
       const k = key(Math.floor(lon[i] / cellx), Math.floor(lat[i] / cell));
@@ -69,7 +76,7 @@ function makeEngine(N) {
         for (const j of c) {
           if (j === i) continue;
           const d = dist(i, j);
-          if (d <= radius) { to.push(j); dm.push(Math.round(d)); w.push(Math.max(1, Math.ceil(d * 1.25 / 75))); }
+          if (d <= radius || (d <= R && (isRail[i] || isRail[j]))) { to.push(j); dm.push(Math.round(d)); w.push(Math.max(1, Math.ceil(d * 1.25 / 75))); }
         }
       }
     }
@@ -251,6 +258,90 @@ function makeEngine(N) {
     return b;
   }
 
+  // ---------- Mazāk pārsēšanos: agrākā ierašanās ar ne vairāk kā K braucieniem (CSA pa līmeņiem) ----------
+  // Pamatmeklēšana optimizē tikai ierašanos, tāpēc var ieteikt divus vilcienus un gājienu minūtes ieguvuma dēļ.
+  // Ja ir variants ar mazāk pārsēšanos, kas ierodas ne vairāk kā FEWER_SLACK min vēlāk, to rāda virs ātrākā.
+  const KMAX = 4, FEWER_SLACK = 5, LN = nS * (KMAX + 1);
+  const LS = new Int32Array(LN), LB = new Int32Array(LN), LC = new Int32Array(LN), LE = new Int32Array(LN),
+    LF = new Int32Array(LN), LK = new Int8Array(LN), TK = new Int8Array(nT * 3), TE = new Int32Array(nT * 3);
+  function scanLim({ day, t0, origins, targets, maxT, minChange = 5, radius = 500 }, K) {
+    curMC = minChange;
+    const C = conns(day), F = foot(radius), n = nS;
+    LS.fill(INF); LB.fill(INF); LC.fill(-1); LE.fill(-1); LF.fill(-1); TK.fill(0); isT.fill(0);
+    for (const t of targets) isT[t] = 1;
+    const relax = (s, a, k) => {
+      for (let j = F.start[s]; j < F.start[s + 1]; j++) {
+        const x = k * n + F.to[j], t = a + F.w[j];
+        if (t < LS[x] && t <= maxT) { LS[x] = t; LB[x] = a + Math.max(F.w[j], minChange); LC[x] = -1; LF[x] = s; }
+      }
+    };
+    for (let k = 0; k <= K; k++) for (const o of origins) { const x = k * n + o; LS[x] = t0; LB[x] = t0; LF[x] = -2; }
+    for (let k = 0; k <= K; k++) for (const o of origins) relax(o, t0, k);
+    let lo = 0, hi = C.n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (C.dep[m] < t0) lo = m + 1; else hi = m; }
+    for (let i = lo; i < C.n; i++) {
+      const d = C.dep[i];
+      if (d > maxT) break;
+      const ti = C.inst[i], u = C.from[i];
+      // mazākais braucienu skaits, ar kuru var iekāpt šajā reisā (vēlākā pieturā var būt mazāks)
+      for (let k = 0; k < K && (!TK[ti] || k + 1 < TK[ti]); k++) if (LB[k * n + u] <= d) { TK[ti] = k + 1; TE[ti] = i; break; }
+      if (!TK[ti]) continue;
+      const a = C.arr[i], v = C.to[i], kr = TK[ti];
+      if (a > maxT) continue;
+      for (let k = kr; k <= K; k++) {
+        const x = k * n + v;
+        if (a < LS[x]) { LS[x] = a; LB[x] = a + minChange; LC[x] = i; LE[x] = TE[ti]; LF[x] = -1; LK[x] = kr - 1; relax(v, a, k); }
+      }
+    }
+    let tg = -1;
+    for (const t of targets) if (LS[K * n + t] < INF && (tg < 0 || LS[K * n + t] < LS[K * n + tg])) tg = t;
+    if (tg < 0) return null;
+    const legs = [];
+    let s = tg, k = K, g = 0;
+    while (LF[k * n + s] !== -2 && g++ < 80) {
+      const x = k * n + s;
+      if (LF[x] >= 0) {
+        const p = LF[x];
+        let m = 0, w = 0;
+        for (let j = F.start[p]; j < F.start[p + 1]; j++) if (F.to[j] === s) { m = F.dm[j]; w = F.w[j]; break; }
+        legs.push({ type: 'walk', from: p, to: s, m, w, arr: LS[x] });
+        s = p;
+      } else if (LC[x] >= 0) {
+        const c = LC[x], e = LE[x], inst = C.inst[c];
+        legs.push({ type: 'ride', trip: (inst / 3) | 0, off: (inst % 3) - 1, k1: C.k[e], k2: C.k[c] + 1, from: C.from[e], to: s, dep: C.dep[e], arr: C.arr[c] });
+        s = C.from[e]; k = LK[x];
+      } else return null;
+    }
+    legs.reverse();
+    return finalize(legs);
+  }
+  // variants ar pēc iespējas mazāk braucieniem nekā j, izbraucot ne agrāk kā t0 un ierodoties līdz maxT
+  function fewerAlt(q, j, t0, maxT) {
+    for (let K = 1; K < Math.min(j.rides, KMAX + 1); K++) {
+      const a = scanLim({ ...q, t0, maxT }, K);
+      if (a && a.rides && a.rides < j.rides && a.arr <= maxT) return a;
+    }
+    return null;
+  }
+  // ātrākā varianta vietā sarakstā: vispirms variants ar mazāk pārsēšanos (sk — kārtošanas atslēga, `fewer` — par cik min sliktāks)
+  function withAlts(out, arrMode) {
+    const res = [];
+    for (const j of out) {
+      const a = j.alt;
+      delete j.alt;
+      // tikpat ātrs (vai ātrāks) ar mazāk pārsēšanos — vienkārši labāks variants, rāda to vietā
+      if (a && a.arr <= j.arr && a.dep >= j.dep) { a.sk = a.dep; res.push(a); continue; }
+      j.sk = j.dep;
+      if (a && !out.some(o => o !== j && o.dep === a.dep && o.arr === a.arr)) {
+        a.fewer = Math.max(0, arrMode ? j.dep - a.dep : a.arr - j.arr);
+        a.sk = j.dep + (arrMode ? 0.5 : -0.5);
+        res.push(a);
+      }
+      res.push(j);
+    }
+    return res.sort((a, b) => a.sk - b.sk);
+  }
+
   // Līdz `count` brauciena variantiem, sākot no t0; atmet dominētos (vēlāk ierodas un agrāk izbrauc).
   function plan(q, count = 5) {
     let t = q.t0, out = [];
@@ -265,11 +356,12 @@ function makeEngine(N) {
       let o = -1;
       for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] > Dd[o])) o = x;
       if (o >= 0 && Dd[o] > j.dep) { const j2 = extractArr(r.C, r.F, o); if (j2 && j2.rides && j2.arr <= j.arr && j2.dep > j.dep) j = j2; }
+      if (j.rides > 1 && !q.noAlt) j.alt = fewerAlt(q, j, j.dep, j.arr + FEWER_SLACK);
       out = out.filter(o => !(o.arr >= j.arr && o.dep <= j.dep));
       if (!out.some(o => o.dep === j.dep && o.arr === j.arr)) out.push(j);
       t = j.dep + 1;
     }
-    return out.sort((a, b) => a.dep - b.dep);
+    return withAlts(out.sort((a, b) => a.dep - b.dep), false);
   }
 
   // ---------- "Ierasties līdz": apgrieztais CSA — vēlākā izbraukšana, lai ierastos līdz tA ----------
@@ -349,11 +441,12 @@ function makeEngine(N) {
       for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] > Dd[o])) o = x;
       const j = extractArr(C, F, o);
       if (!j || !j.rides) break;
+      if (j.rides > 1 && !q.noAlt) j.alt = fewerAlt(q, j, j.dep - FEWER_SLACK, t);
       out = out.filter(x => !(x.arr >= j.arr && x.dep <= j.dep));
       if (!out.some(x => x.dep === j.dep && x.arr === j.arr)) out.push(j);
       t = j.arr - 1;
     }
-    return out.sort((a, b) => a.dep - b.dep);
+    return withAlts(out.sort((a, b) => a.dep - b.dep), true);
   }
 
   // Sasniedzamība: agrākais ierašanās laiks katrā pieturā līdz maxT.
@@ -399,6 +492,6 @@ function makeEngine(N) {
     return v === 255 ? null : FR.pal[v];
   }
 
-  return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, dist, plan, reach, scan, serviceDays };
+  return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, isRail, stationR, dist, plan, reach, scan, serviceDays };
 }
 if (typeof module !== 'undefined') module.exports = { makeEngine, unpackNetwork };
