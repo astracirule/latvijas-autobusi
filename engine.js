@@ -134,9 +134,42 @@ function makeEngine(N) {
     inF = new Int32Array(nS), isT = new Uint8Array(nS);
   let Tbuf = new Int32Array(nT * 3);
 
+  // ---------- "… un apkārtne": gājiens no/līdz autoostai ----------
+  // q.oHub / q.tHub — autoostas pietura; katrai sākuma pieturai OW = gājiena min no autoostas, katram galamērķim
+  // TW = gājiena min līdz autoostai. Bez tā visas pieturas 2 km rādiusā skaitījās par sākumu bez gājiena
+  // (Rīgas stacija ~10 min, Torņakalns ~33 min), un "atiet pēc…" un pārsēšanās laiki bija par optimistiskiem.
+  const OW = new Int32Array(nS), TW = new Int32Array(nS);
+  let owSet = [], twSet = [];
+  const hubW = (a, b) => a === b ? 0 : Math.max(1, Math.ceil(dist(a, b) * 1.25 / 75));
+  function setHubs(q) {
+    for (const s of owSet) OW[s] = 0;
+    for (const s of twSet) TW[s] = 0;
+    owSet = q.oHub != null ? q.origins : []; twSet = q.tHub != null && q.targets ? q.targets : [];
+    for (const o of owSet) OW[o] = hubW(q.oHub, o);
+    for (const t of twSet) TW[t] = hubW(t, q.tHub);
+  }
+  const walkLeg = (a, b) => ({ type: 'walk', from: a, to: b, m: Math.round(dist(a, b)), w: hubW(a, b), arr: 0 });
+  // pieliek gājienu no autoostas un līdz tai kā atsevišķus posmus (blakus esošu gājienu apvieno vienā)
+  function hubWalks(j, q) {
+    if (!j || (q.oHub == null && q.tHub == null)) return j;
+    const L = j.legs;
+    if (q.oHub != null && L[0].from !== q.oHub) {
+      const f = L[0].type === 'walk' && L.length > 1 ? L.shift().to : L[0].from;
+      if (f !== q.oHub) L.unshift(walkLeg(q.oHub, f));
+    }
+    if (q.tHub != null && L[L.length - 1].to !== q.tHub) {
+      const f = L[L.length - 1].type === 'walk' && L.length > 1 ? L.pop().from : L[L.length - 1].to;
+      if (f !== q.tHub) L.push(walkLeg(f, q.tHub));
+    }
+    timeWalks(L);
+    return { ...j, legs: L, dep: L[0].dep, arr: L[L.length - 1].arr };
+  }
+
   // Galvenais skenēšanas solis. origins/targets: pieturu indeksu masīvi.
-  function scan({ day, t0, origins, targets = [], maxT = INF, minChange = 5, radius = 500 }) {
+  function scan(q) {
+    const { day, t0, origins, targets = [], maxT = INF, minChange = 5, radius = 500 } = q;
     curMC = minChange;
+    setHubs(q);
     const C = conns(day), F = foot(radius);
     S.fill(INF); B.fill(INF); inC.fill(-1); inE.fill(-1); inF.fill(-1); isT.fill(0); Tbuf.fill(-1);
     for (const t of targets) isT[t] = 1;
@@ -146,12 +179,12 @@ function makeEngine(N) {
         const q = F.to[j], t = a + F.w[j];
         if (t < S[q]) {
           S[q] = t; B[q] = a + (ride ? chg(F, j, minChange) : Math.max(F.w[j], minChange)); inC[q] = -1; inF[q] = s;
-          if (isT[q] && t < best) best = t;
+          if (isT[q] && t + TW[q] < best) best = t + TW[q];
         }
       }
     };
-    for (const o of origins) { S[o] = t0; B[o] = t0; inF[o] = -2; if (isT[o]) best = t0; }
-    for (const o of origins) relaxFoot(o, t0);
+    for (const o of origins) { const t = t0 + OW[o]; if (t < S[o]) { S[o] = t; B[o] = t; inF[o] = -2; if (isT[o] && t + TW[o] < best) best = t + TW[o]; } }
+    for (const o of origins) if (inF[o] === -2) relaxFoot(o, S[o]);
     let lo = 0, hi = C.n;
     while (lo < hi) { const m = (lo + hi) >> 1; if (C.dep[m] < t0) lo = m + 1; else hi = m; }
     for (let i = lo; i < C.n; i++) {
@@ -162,7 +195,7 @@ function makeEngine(N) {
       const a = C.arr[i], q = C.to[i];
       if (a < S[q] && a <= maxT) {
         S[q] = a; B[q] = a + minChange; inC[q] = i; inE[q] = Tbuf[ti]; inF[q] = -1;
-        if (isT[q] && a < best) best = a;
+        if (isT[q] && a + TW[q] < best) best = a + TW[q];
         relaxFoot(q, a, true);
       }
     }
@@ -229,21 +262,23 @@ function makeEngine(N) {
   // izbraukšanu un ar to pašu izbraukšanu var izvēlēties ceļu garām galamērķim un atpakaļ
   // (Rīga → Rīteri → Skrīveru institūts, Rīga → Pļaviņas → nakts → Skrīveri), lai gan autobuss pietur galamērķī.
   function trimAtTarget(legs) {
+    // "… un apkārtne": no vairākām galamērķa pieturām reisā izvēlas to, no kuras visātrāk tiek līdz autoostai
+    // (TW — gājiens līdz tai), piem. vilcienā līdz Rīgai (+10 min), nevis izkāpt Torņakalnā (+31 min)
+    timeWalks(legs);
+    const last = legs[legs.length - 1], final = last.arr + TW[last.to];
     for (let i = 0; i < legs.length; i++) {
       const L = legs[i];
       if (L.type !== 'ride') continue;
-      const T = trips[L.trip];
-      for (let k = L.k1 + 1; k < L.k2; k++) if (isT[T.s[k]]) {
-        L.k2 = k; L.to = T.s[k]; L.arr = T.arr[k] + L.off * 1440; legs.length = i + 1;
-        return legs;
-      }
+      const T = trips[L.trip], off = L.off * 1440;
+      let bk = -1, bh = INF;
+      for (let k = L.k1 + 1; k <= L.k2; k++) if (isT[T.s[k]]) { const h = T.arr[k] + off + TW[T.s[k]]; if (h < bh) { bh = h; bk = k; } }
+      if (bk < 0 || (bk === L.k2 && i === legs.length - 1) || bh > final) continue;
+      L.k2 = bk; L.to = T.s[bk]; L.arr = T.arr[bk] + off; legs.length = i + 1;
+      return legs;
     }
     return legs;
   }
-  function finalize(legs) {
-    if (!legs.length) return null;
-    trimAtTarget(legs);
-    shortcut(legs);
+  function timeWalks(legs) {
     for (let i = 0; i < legs.length; i++) {
       const L = legs[i];
       if (L.type !== 'walk') continue;
@@ -251,13 +286,19 @@ function makeEngine(N) {
       else if (legs[1]) { L.arr = legs[1].dep; L.dep = L.arr - L.w; }
       else { L.dep = L.arr - L.w; }
     }
+  }
+  function finalize(legs) {
+    if (!legs.length) return null;
+    trimAtTarget(legs);
+    shortcut(legs);
+    timeWalks(legs);
     const rides = legs.filter(l => l.type === 'ride');
     return { legs, dep: legs[0].dep, arr: legs[legs.length - 1].arr, transfers: Math.max(0, rides.length - 1), rides: rides.length };
   }
 
   function bestTarget(targets) {
     let b = -1;
-    for (const t of targets) if (S[t] < INF && (b < 0 || S[t] < S[b])) b = t;
+    for (const t of targets) if (S[t] < INF && (b < 0 || S[t] + TW[t] < S[b] + TW[b])) b = t;
     return b;
   }
 
@@ -267,8 +308,10 @@ function makeEngine(N) {
   const KMAX = 4, FEWER_SLACK = 5, LN = nS * (KMAX + 1);
   const LS = new Int32Array(LN), LB = new Int32Array(LN), LC = new Int32Array(LN), LE = new Int32Array(LN),
     LF = new Int32Array(LN), LK = new Int8Array(LN), TK = new Int8Array(nT * 3), TE = new Int32Array(nT * 3);
-  function scanLim({ day, t0, origins, targets, maxT, minChange = 5, radius = 500 }, K) {
+  function scanLim(q, K) {
+    const { day, t0, origins, targets, maxT, minChange = 5, radius = 500 } = q;
     curMC = minChange;
+    setHubs(q);
     const C = conns(day), F = foot(radius), n = nS;
     LS.fill(INF); LB.fill(INF); LC.fill(-1); LE.fill(-1); LF.fill(-1); TK.fill(0); isT.fill(0);
     for (const t of targets) isT[t] = 1;
@@ -278,8 +321,8 @@ function makeEngine(N) {
         if (t < LS[x] && t <= maxT) { LS[x] = t; LB[x] = a + (ride ? chg(F, j, minChange) : Math.max(F.w[j], minChange)); LC[x] = -1; LF[x] = s; }
       }
     };
-    for (let k = 0; k <= K; k++) for (const o of origins) { const x = k * n + o; LS[x] = t0; LB[x] = t0; LF[x] = -2; }
-    for (let k = 0; k <= K; k++) for (const o of origins) relax(o, t0, k);
+    for (let k = 0; k <= K; k++) for (const o of origins) { const x = k * n + o, t = t0 + OW[o]; if (t < LS[x]) { LS[x] = t; LB[x] = t; LF[x] = -2; } }
+    for (let k = 0; k <= K; k++) for (const o of origins) if (LF[k * n + o] === -2) relax(o, LS[k * n + o], k);
     let lo = 0, hi = C.n;
     while (lo < hi) { const m = (lo + hi) >> 1; if (C.dep[m] < t0) lo = m + 1; else hi = m; }
     for (let i = lo; i < C.n; i++) {
@@ -297,7 +340,7 @@ function makeEngine(N) {
       }
     }
     let tg = -1;
-    for (const t of targets) if (LS[K * n + t] < INF && (tg < 0 || LS[K * n + t] < LS[K * n + tg])) tg = t;
+    for (const t of targets) if (LS[K * n + t] + TW[t] <= maxT && (tg < 0 || LS[K * n + t] + TW[t] < LS[K * n + tg] + TW[tg])) tg = t;
     if (tg < 0) return null;
     const legs = [];
     let s = tg, k = K, g = 0;
@@ -321,7 +364,7 @@ function makeEngine(N) {
   // variants ar pēc iespējas mazāk braucieniem nekā j, izbraucot ne agrāk kā t0 un ierodoties līdz maxT
   function fewerAlt(q, j, t0, maxT) {
     for (let K = 1; K < Math.min(j.rides, KMAX + 1); K++) {
-      const a = scanLim({ ...q, t0, maxT }, K);
+      const a = hubWalks(scanLim({ ...q, t0, maxT }, K), q);
       if (a && a.rides && a.rides < j.rides && a.arr <= maxT) return a;
     }
     return null;
@@ -352,13 +395,13 @@ function makeEngine(N) {
       const { C, F, best } = scan({ ...q, t0: t });
       if (best >= INF) break;
       const tg = bestTarget(q.targets);
-      let j = extract(C, F, tg);
+      let j = hubWalks(extract(C, F, tg), q);
       if (!j || !j.rides) break;
       // vēlākā izbraukšana ar to pašu ierašanos — citādi mēģinājumi aiziet uz dominētiem variantiem (05:30, 09:30, 10:00 → visi 14:52)
       const r = scanArr({ ...q, tA: j.arr });
       let o = -1;
-      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] > Dd[o])) o = x;
-      if (o >= 0 && Dd[o] > j.dep) { const j2 = extractArr(r.C, r.F, o); if (j2 && j2.rides && j2.arr <= j.arr && j2.dep > j.dep) j = j2; }
+      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] - OW[x] > Dd[o] - OW[o])) o = x;
+      if (o >= 0 && Dd[o] - OW[o] > j.dep) { const j2 = hubWalks(extractArr(r.C, r.F, o), q); if (j2 && j2.rides && j2.arr <= j.arr && j2.dep > j.dep) j = j2; }
       if (j.rides > 1 && !q.noAlt) j.alt = fewerAlt(q, j, j.dep, j.arr + FEWER_SLACK);
       out = out.filter(o => !(o.arr >= j.arr && o.dep <= j.dep));
       if (!out.some(o => o.dep === j.dep && o.arr === j.arr)) out.push(j);
@@ -379,17 +422,19 @@ function makeEngine(N) {
     return (C.byArr = idx);
   }
   // Dd[s] — vēlākais laiks, kad var izbraukt/iziet no s, sākot braucienu tur; Aa[s] — vēlākā ierašanās s ar autobusu, lai turpinātu (ar pārsēšanās laiku)
-  function scanArr({ day, tA, origins, targets, minChange = 5, radius = 500 }) {
+  function scanArr(q) {
+    const { day, tA, origins, targets, minChange = 5, radius = 500 } = q;
     curMC = minChange;
+    setHubs(q);
     const C = conns(day), F = foot(radius), O = byArr(C), NEG = -INF;
     Dd.fill(NEG); Aa.fill(NEG); Bd.fill(NEG); pBc.fill(-1); pBe.fill(-1); pDc.fill(-1); pDe.fill(-1); pDf.fill(-1); pAc.fill(-1); pAe.fill(-1); pAf.fill(-1);
     isO.fill(0); isT.fill(0); Tbuf.fill(-1);
     for (const o of origins) isO[o] = 1;
     let best = NEG;
-    for (const t of targets) { isT[t] = 1; Dd[t] = tA; Aa[t] = tA; if (isO[t]) best = tA; }
+    for (const t of targets) { isT[t] = 1; Dd[t] = tA - TW[t]; Aa[t] = tA - TW[t]; if (isO[t]) best = Math.max(best, Dd[t] - OW[t]); }
     for (const t of targets) for (let j = F.start[t]; j < F.start[t + 1]; j++) {
-      const q = F.to[j], v = tA - F.w[j];
-      if (v > Dd[q]) { Dd[q] = v; pDf[q] = t; pDc[q] = -1; if (isO[q] && v > best) best = v; }
+      const q = F.to[j], v = tA - TW[t] - F.w[j];
+      if (v > Dd[q]) { Dd[q] = v; pDf[q] = t; pDc[q] = -1; if (isO[q] && v - OW[q] > best) best = v - OW[q]; }
       if (v > Aa[q]) { Aa[q] = v; pAf[q] = t; pAc[q] = -1; }
     }
     let lo = 0, hi = C.n;
@@ -400,12 +445,12 @@ function makeEngine(N) {
       const ti = C.inst[c];
       if (Tbuf[ti] < 0) { if (C.arr[c] <= Aa[C.to[c]]) Tbuf[ti] = c; else continue; }
       const d = C.dep[c], s = C.from[c], e = Tbuf[ti];
-      if (d > Dd[s]) { Dd[s] = d; pDc[s] = c; pDe[s] = e; pDf[s] = -1; if (isO[s] && d > best) best = d; }
+      if (d > Dd[s]) { Dd[s] = d; pDc[s] = c; pDe[s] = e; pDf[s] = -1; if (isO[s] && d - OW[s] > best) best = d - OW[s]; }
       if (d > Bd[s]) { Bd[s] = d; pBc[s] = c; pBe[s] = e; }
       if (d - minChange > Aa[s]) { Aa[s] = d - minChange; pAc[s] = c; pAe[s] = e; pAf[s] = -1; }
       for (let k = F.start[s]; k < F.start[s + 1]; k++) {
         const q = F.to[k], w = F.w[k], vD = d - w, vA = d - chg(F, k, minChange);
-        if (vD > Dd[q]) { Dd[q] = vD; pDf[q] = s; pDc[q] = -1; if (isO[q] && vD > best) best = vD; }
+        if (vD > Dd[q]) { Dd[q] = vD; pDf[q] = s; pDc[q] = -1; if (isO[q] && vD - OW[q] > best) best = vD - OW[q]; }
         if (vA > Aa[q]) { Aa[q] = vA; pAf[q] = s; pAc[q] = -1; }
       }
     }
@@ -441,8 +486,8 @@ function makeEngine(N) {
       const { C, F, best } = scanArr({ ...q, tA: t });
       if (best <= -INF) break;
       let o = -1;
-      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] > Dd[o])) o = x;
-      const j = extractArr(C, F, o);
+      for (const x of q.origins) if (Dd[x] > -INF && (o < 0 || Dd[x] - OW[x] > Dd[o] - OW[o])) o = x;
+      const j = hubWalks(extractArr(C, F, o), q);
       if (!j || !j.rides) break;
       if (j.rides > 1 && !q.noAlt) j.alt = fewerAlt(q, j, j.dep - FEWER_SLACK, t);
       out = out.filter(x => !(x.arr >= j.arr && x.dep <= j.dep));
@@ -455,7 +500,7 @@ function makeEngine(N) {
   // Sasniedzamība: agrākais ierašanās laiks katrā pieturā līdz maxT.
   function reach(q) {
     scan(q);
-    return { S: Int32Array.from(S), journeyTo: target => { const { C, F } = scan({ ...q, targets: [target] }); return extract(C, F, target); } };
+    return { S: Int32Array.from(S), journeyTo: target => { const { C, F } = scan({ ...q, targets: [target] }); return hubWalks(extract(C, F, target), q); } };
   }
 
   // Kurās dienās (no `day`) caur vietas pieturām kursē reisi

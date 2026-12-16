@@ -204,7 +204,7 @@ function runPlan(more) {
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
   const arr = q.mode === 'arr', cont = more && lastPlan && lastPlan.js.length;
   if (cont) { if (arr) q.tA = Math.min(...lastPlan.js.map(j => j.arr)) - 1; else q.t0 = Math.max(...lastPlan.js.map(j => j.dep)) + 1; }
-  const js = hubLegs((arr ? E.planArr : E.plan)({ ...q, origins: A.s, targets: B.s }, 5), A, B, q);
+  const js = hubLegs((arr ? E.planArr : E.plan)({ ...q, ...ends(A, B) }, 5), A, B, q);
   if (cont) {
     const add = js.filter(j => !lastPlan.js.some(o => (o.dep === j.dep && o.arr === j.arr) || rideKey(o) === rideKey(j)));
     if (arr) { lastPlan.js.unshift(...add); if (selJ >= 0) selJ += add.length; } else lastPlan.js.push(...add);
@@ -216,6 +216,8 @@ function runPlan(more) {
 // "… un apkārtne": dzinējs sāk no jebkuras pieturas 2 km rādiusā bez kājāmgājiena, tāpēc izvēlas vēlāko iekāpšanu
 // (piem., Torņakalnā 18:27, nevis Rīgas stacijā 18:20 pie SAO). Ja to pašu reisu var noķert vairākās apkārtnes
 // pieturās, iekāpj/izkāpj autoostai tuvākajā, nepārkāpjot meklēšanas laiku.
+// sākuma/galamērķa pieturas; "… un apkārtne" vietām arī autoosta, no kuras dzinējs skaita gājienu (engine.js setHubs)
+const ends = (A, B) => ({ origins: A.s, oHub: A.ext ? A.a : undefined, ...(B ? { targets: B.s, tHub: B.ext ? B.a : undefined } : {}) });
 const rideKey = j => j.legs.filter(L => L.type === 'ride').map(L => L.trip + ':' + L.off).join(',');
 function hubLegs(js, A, B, q) {
   const arr = q.mode === 'arr';
@@ -246,7 +248,7 @@ function trainAlts(A, B, q, js) {
   if (js.some(j => j.legs.some(isTrain))) return [];
   const near = P => {
     const h = P.ext ? P.a : P.s[0], m = new Map();
-    for (const r of railStops()) { let d = Infinity; for (const s of P.s) { d = Math.min(d, s === r ? 0 : E.dist(s, r)); if (!d) break; } if (d <= E.stationR(q.radius)) m.set(r, { h: E.dist(h, r), w: walkMin(d) }); }
+    for (const r of railStops()) { let d = Infinity; for (const s of P.s) { d = Math.min(d, s === r ? 0 : E.dist(s, r)); if (!d) break; } if (d <= E.stationR(q.radius)) m.set(r, { h: E.dist(h, r), w: walkMin(P.ext ? E.dist(P.a, r) : d) }); }
     return m;
   };
   const a = near(A), b = near(B), out = [];
@@ -296,7 +298,7 @@ function legHTML(L, prev, hub = '', walk = null) {
 function nextRunDay(A, B, q, d0) {
   for (const x of E.serviceDays(B.s, d0, 14)) {
     if (!x.trips) continue;
-    const j = E.plan({ ...q, noAlt: true, day: x.day, t0: 0, origins: A.s, targets: B.s }, 1)[0];
+    const j = E.plan({ ...q, noAlt: true, day: x.day, t0: 0, ...ends(A, B) }, 1)[0];
     if (j && j.dep < 1440) return { day: x.day, t: j.dep };
   }
   return null;
@@ -309,10 +311,10 @@ function renderPlan() {
   if (!js.length) {
     const now0 = rigaNow();
     // šodienu nepiedāvā, ja šodien no A uz B vairs nevar aizbraukt
-    const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips && (x.day !== now0.day || (j => j && j.dep < 1440)(E.plan({ ...q, noAlt: true, day: x.day, mode: 'dep', t0: Math.ceil(now0.m), origins: A.s, targets: B.s }, 1)[0])));
+    const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips && (x.day !== now0.day || (j => j && j.dep < 1440)(E.plan({ ...q, noAlt: true, day: x.day, mode: 'dep', t0: Math.ceil(now0.m), ...ends(A, B) }, 1)[0])));
     const arrM = q.mode === 'arr', msg = (a, b) => arrM ? t('noConnArr', a, b, hm(q.tA), dLabel(q.day), q.day > 0) : t('noConn', a, b, hm(q.t0), dLabel(q.day));
     // "ierasties līdz": piedāvā agrāko iespējamo ierašanos pēc norādītā laika
-    const nx = arrM ? E.plan({ ...q, noAlt: true, t0: q.tA, origins: A.s, targets: B.s }, 1)[0] : null;
+    const nx = arrM ? E.plan({ ...q, noAlt: true, t0: q.tA, ...ends(A, B) }, 1)[0] : null;
     const nxDay = nx ? q.day + Math.floor(nx.arr / 1440) : 0, nxOk = nx && nxDay < N.days;
     const sug = nxOk ? t('earliestArr', hm(nx.arr % 1440), dLabel(nxDay)) : '';
     status(`${t('noConnTitle')}. ${msg(A.n, B.n)} ${sug}`);
@@ -493,7 +495,7 @@ function runReach() {
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('dateOut')}</p>`; status(t('dateOut')); return; }
   const notes = autoNotes(['from'], [A]);
   const H = +$('#hrs').value;
-  const R = E.reach({ ...q, origins: A.s, maxT: q.t0 + H * 60 });
+  const R = E.reach({ ...q, ...ends(A, null), maxT: q.t0 + H * 60 });
   const bestP = new Map();
   for (let i = 0; i < E.nS; i++) if (R.S[i] < E.INF) {
     const p = E.placeOf[i];
