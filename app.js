@@ -1631,7 +1631,8 @@ function serviceLevels(mode) {
   }
   return { rows, day: D[0] };
 }
-function svcMap(c, rows) {
+// Vietu punktu karte statistikā: rows[{p, s: pietura, ...}], order — atslēgas zīmēšanas secībā (pēdējās virspusē)
+function placeMap(c, rows, key, order, colOf, rOf, tipOf) {
   const g = c.getContext('2d'), tip = c.parentElement.querySelector('.ctip');
   let pts = [];
   const draw = () => {
@@ -1639,10 +1640,9 @@ function svcMap(c, rows) {
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const sc = Math.min((w - 20) / 430, (h - 20) / 220), X = x => w / 2 + (x - 10) * sc, Y = y => h / 2 + y * sc;
     pts = [];
-    // labi apkalpotās vietas apakšā, vājāk apkalpotās virspusē un lielākas — tās ir svarīgākās
-    for (const k of ['h', 'm', 'l', 'v', 'n']) {
-      g.fillStyle = svCol(k); const r = k === 'h' || k === 'm' ? 1.6 : 2.2;
-      for (const x of rows) if (x.lv === k) { const px_ = X(SX[x.s]), py_ = Y(SY[x.s]); g.beginPath(); g.arc(px_, py_, r, 0, 7); g.fill(); pts.push([px_, py_, x]); }
+    for (const k of order) {
+      g.fillStyle = colOf(k); const r = rOf(k);
+      for (const x of rows) if (key(x) === k) { const px_ = X(SX[x.s]), py_ = Y(SY[x.s]); g.beginPath(); g.arc(px_, py_, r, 0, 7); g.fill(); pts.push([px_, py_, x]); }
     }
   };
   new ResizeObserver(draw).observe(c);
@@ -1651,11 +1651,15 @@ function svcMap(c, rows) {
     let b = null, bd = 64;
     for (const [x, y, row] of pts) { const dd = (x - mx) ** 2 + (y - my) ** 2; if (dd <= bd) { bd = dd; b = row; } }
     if (!b) { tip.style.display = 'none'; return; }
-    tip.innerHTML = `<b>${esc(places[b.p].n)}</b>${places[b.p].h ? ` <span class="meta">${esc(places[b.p].h)}</span>` : ''}<br>${t('svTip', num(b.wd), num(b.sa), num(b.su))}`;
+    tip.innerHTML = `<b>${esc(places[b.p].n)}</b>${places[b.p].h ? ` <span class="meta">${esc(places[b.p].h)}</span>` : ''}<br>${tipOf(b)}`;
     tip.style.display = 'block'; tip.style.left = Math.min(mx + 12, r.width - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(0, my - tip.offsetHeight - 8) + 'px';
   });
   c.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+  return draw;
 }
+// labi apkalpotās vietas apakšā, vājāk apkalpotās virspusē un lielākas — tās ir svarīgākās
+const svcMap = (c, rows) => placeMap(c, rows, x => x.lv, ['h', 'm', 'l', 'v', 'n'], svCol, k => k === 'h' || k === 'm' ? 1.6 : 2.2,
+  b => t('svTip', num(b.wd), num(b.sa), num(b.su)));
 function svcCard(mode) {
   const { rows, day } = serviceLevels(mode), n = rows.length;
   const by = Object.fromEntries(SV_LV.map(([k]) => [k, rows.filter(r => r.lv === k).length]));
@@ -1682,6 +1686,111 @@ function svcCard(mode) {
       $('#svcnt').textContent = list.length > show.length ? t('svMore', num(show.length), num(list.length)) : '';
     };
     sel.onchange = fill; q.oninput = fill; fill();
+  };
+  return { html, wire, rows, day };
+}
+// ---------- līdz novada centram līdz 9:00 un atpakaļ pēc 16:00 (backlog 10.2) ----------
+// Novadu centri un valstspilsētas (2022. g. iedalījums); novadi ar centru valstspilsētā (Augšdaugavas, Jelgavas,
+// Rēzeknes, Ventspils) sakrīt ar to. Otrais elements — vietas nosaukums, ap kuras pirmo pieturu 1,5 km ir "centrs".
+const CENTRES = [['Aizkraukle', 'Aizkraukles AO'], ['Alūksne', 'Alūksnes AO'], ['Ādaži', 'Ādažu centrs'], ['Balvi', 'Balvu AO'],
+  ['Bauska', 'Bauskas AO'], ['Cēsis', 'Cēsis'], ['Daugavpils', 'Daugavpils AO'], ['Dobele', 'Dobeles AO'], ['Grobiņa', 'Grobiņas centrs'],
+  ['Gulbene', 'Gulbenes AO'], ['Jelgava', 'Jelgavas AO'], ['Jēkabpils', 'Jēkabpils AO'], ['Jūrmala', 'Majoru stacija'], ['Krāslava', 'Krāslavas AO'],
+  ['Kuldīga', 'Kuldīgas AO'], ['Ķekava', 'Ķekava'], ['Liepāja', 'Liepājas AO'], ['Limbaži', 'Limbažu AO'], ['Līvāni', 'Līvāni'],
+  ['Ludza', 'Ludzas AO'], ['Madona', 'Madonas AO'], ['Mārupe', 'Mārupe'], ['Ogre', 'Ogres AO'], ['Olaine', 'Olaines stacija'],
+  ['Preiļi', 'Preiļu centrs'], ['Rēzekne', 'Rēzeknes AO'], ['Rīga', 'Rīgas SAO'], ['Salaspils', 'Salaspils'], ['Saldus', 'Saldus AO'],
+  ['Saulkrasti', 'Saulkrastu stacija'], ['Sigulda', 'Siguldas AO'], ['Smiltene', 'Smiltenes AO'], ['Talsi', 'Talsu AO'], ['Tukums', 'Tukuma AO'],
+  ['Ulbroka', 'Ulbroka'], ['Valka', 'Valkas AO'], ['Valmiera', 'Valmieras AO'], ['Varakļāni', 'Varakļāni'], ['Ventspils', 'Ventspils AO']];
+const CA_LV = [['ok', '#2166ac', '#4f8fd6'], ['out', '#f4a582', '#f4a582'], ['back', '#d6604d', '#e0705e'], ['no', '#b2182b', '#ff5a6e']];
+const caCol = k => CA_LV.find(x => x[0] === k)[col.dark ? 2 : 1];
+const CA_IN = 540, CA_OUT = 960, CA_R = 1500;
+const caCache = {};
+// Katram centram: vēlākā izbraukšana no katras pieturas, lai ierastos līdz 9:00, un agrākā ierašanās, izbraucot no centra pēc 16:00.
+function centreReach(day, via) {
+  const key = day + via;
+  if (caCache[key]) return caCache[key];
+  const cs = [];
+  for (const [name, anchor] of CENTRES) {
+    const pi = places.findIndex(p => p.n === anchor);
+    if (pi < 0) continue; // datos vairs nav — izlaiž
+    const s0 = N.places[pi].s[0], st = [];
+    for (let s = 0; s < E.nS; s++) if (E.dist(s, s0) <= CA_R) st.push(s);
+    const q = { day, via: via || undefined };
+    cs.push({ name, s0, st, out: E.reachArr({ ...q, tA: CA_IN, targets: st }), back: E.reach({ ...q, t0: CA_OUT, origins: st, maxT: 1440 }).S });
+  }
+  return (caCache[key] = cs);
+}
+function centreAccess(svRows, day, mode, toRiga) {
+  const cs = centreReach(day, mode === 'bus' ? 'bus' : ''), INF = E.INF, inC = new Uint8Array(E.nS);
+  for (const c of cs) for (const s of c.st) inC[s] = 1;
+  const riga = cs.find(c => c.name === 'Rīga'), rows = [];
+  if (toRiga && !riga) return rows;
+  for (const r of svRows) {
+    const ss = N.places[r.p].s;
+    if (toRiga ? ss.some(s => riga.st.includes(s)) : ss.some(s => inC[s])) continue; // vieta pašā centrā
+    let c = riga;
+    if (!toRiga) { let bd = Infinity; for (const x of cs) { const d = E.dist(ss[0], x.s0); if (d < bd) { bd = d; c = x; } } }
+    let o = -INF, h = INF;
+    for (const s of ss) { if (c.out[s] > o) o = c.out[s]; if (c.back[s] < h) h = c.back[s]; }
+    const okO = o >= 0, okH = h <= 1440;
+    rows.push({ p: r.p, s: r.s, c: c.name, o: okO ? o : null, h: okH ? h : null, k: okO && okH ? 'ok' : okO ? 'out' : okH ? 'back' : 'no' });
+  }
+  return rows;
+}
+function caCard(svc, mode) {
+  const html = `<div class="card svc" id="cacard"><h3 id="catitle">${t('caCalc')}</h3><p class="c">${t('caDesc', dLabel(svc.day), mode === 'rail')}</p>
+    <fieldset class="seg smode catgt"><legend>${t('caTo')}</legend>${['near', 'riga'].map(m => `<label><input type="radio" name="catgt" value="${m}"${m === 'near' ? ' checked' : ''}><span>${t(m === 'near' ? 'caNear' : 'caRiga')}</span></label>`).join('')}</fieldset>
+    <div class="svgrid"><div><div class="hb" role="list" id="cabars"></div><p class="c">${t('caNote')}</p></div>
+    <div class="fig svfig"><canvas id="camap"></canvas><div class="ctip"></div></div></div>
+    <details class="more" id="camore"><summary>${t('svTable')}</summary>
+      <div class="svf"><label>${t('caShow')} <select id="calv"></select></label>
+      <label>${t('svFind')} <input id="caq" type="search" spellcheck="false" autocomplete="off"></label></div>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thCentre')}</th><th class="n">${t('thLeave')}</th><th class="n">${t('thHome')}</th></tr></thead><tbody id="cabody"></tbody></table></div>
+      <p class="meta" id="cacnt"></p></details>
+    <details class="more" id="cabyc"><summary>${t('caByC')}</summary><p class="meta">${t('caByCNote')}</p>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${t('thCentre')}</th><th class="n">${t('thPlaces')}</th><th class="n">${t('thBad')}</th></tr></thead><tbody id="cacbody"></tbody></table></div></details></div>`;
+  const wire = () => {
+    const card = $('#cacard');
+    let rows = [], redraw = null;
+    const pc = (x, n) => `${n ? Math.round(x / n * 100) : 0}${lang === 'en' ? '' : ' '}%`;
+    const tip = b => `${esc(b.c)}: ${b.o != null ? t('caLeave', hm(b.o)) : t('caNoLeave')} · ${b.h != null ? t('caHome', hm(b.h)) : t('caNoHome')}`;
+    const map = $('#camap');
+    const fill = () => {
+      const sel = $('#calv'), qq = norm($('#caq').value.trim());
+      const list = rows.filter(r => r.k === sel.value && (!qq || norm(places[r.p].n + ' ' + places[r.p].h + ' ' + r.c).includes(qq)))
+        .sort((a, b) => a.c.localeCompare(b.c, 'lv') || places[a.p].n.localeCompare(places[b.p].n, 'lv'));
+      const show = list.slice(0, 200), L = [t('place'), t('thCentre'), t('thLeave'), t('thHome')].map(esc);
+      $('#cabody').innerHTML = show.map(r => `<tr><td data-l="${L[0]}">${esc(places[r.p].n)}${places[r.p].h ? `<br><small class="meta">${esc(places[r.p].h)}</small>` : ''}</td><td data-l="${L[1]}">${esc(r.c)}</td><td class="n" data-l="${L[2]}">${r.o != null ? hm(r.o) : '–'}</td><td class="n" data-l="${L[3]}">${r.h != null ? hm(r.h) : '–'}</td></tr>`).join('') || `<tr><td colspan="4">${t('svNone')}</td></tr>`;
+      $('#cacnt').textContent = list.length > show.length ? t('svMore', num(show.length), num(list.length)) : '';
+    };
+    const run = toRiga => {
+      if (!card.isConnected) return;
+      rows = centreAccess(svc.rows, svc.day, mode, toRiga);
+      const n = rows.length, by = Object.fromEntries(CA_LV.map(([k]) => [k, rows.filter(r => r.k === k).length])), bad = n - by.ok;
+      const mx = Math.max(...Object.values(by), 1);
+      $('#catitle').textContent = t('caTitle', num(bad), n ? Math.round(bad / n * 100) : 0, toRiga);
+      $('#cabars').innerHTML = CA_LV.map(([k]) => `<div class="hr"><span><i class="svdot" style="background:${caCol(k)}"></i>${t('caL')[k]}</span><span class="bw" aria-hidden="true"><i style="width:${(by[k] / mx * 100).toFixed(1)}%;background:${caCol(k)}"></i></span><span class="v">${num(by[k])} · ${pc(by[k], n)}</span></div>`).join('');
+      const sel = $('#calv'), cur = sel.value || 'no';
+      sel.innerHTML = CA_LV.map(([k]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${t('caL')[k]} (${num(by[k])})</option>`).join('');
+      fill();
+      $('#cabyc').hidden = toRiga;
+      if (!toRiga) {
+        const g = {};
+        for (const r of rows) { const x = g[r.c] || (g[r.c] = { n: 0, bad: 0 }); x.n++; if (r.k !== 'ok') x.bad++; }
+        const L = [t('thCentre'), t('thPlaces'), t('thBad')].map(esc);
+        $('#cacbody').innerHTML = Object.entries(g).sort((a, b) => b[1].bad / b[1].n - a[1].bad / a[1].n || b[1].bad - a[1].bad)
+          .map(([c, x]) => `<tr><td data-l="${L[0]}">${esc(c)}</td><td class="n" data-l="${L[1]}">${num(x.n)}</td><td class="n" data-l="${L[2]}">${num(x.bad)} · ${pc(x.bad, x.n)}</td></tr>`).join('');
+      }
+      if (redraw) { mapRows.length = 0; mapRows.push(...rows); redraw(); }
+      else { mapRows.push(...rows); redraw = placeMap(map, mapRows, x => x.k, ['ok', 'back', 'out', 'no'], caCol, k => k === 'ok' ? 1.6 : 2.2, tip); }
+    };
+    const mapRows = [];
+    $('#calv').onchange = fill; $('#caq').oninput = fill;
+    card.querySelectorAll('input[name=catgt]').forEach(r => r.addEventListener('change', () => {
+      $('#catitle').textContent = t('caCalc');
+      setTimeout(() => run(r.value === 'riga'), 30);
+    }));
+    // ~0,5 s aprēķins — pēc tam, kad lapa jau uzzīmēta
+    setTimeout(() => run(false), 60);
   };
   return { html, wire };
 }
@@ -1734,7 +1843,7 @@ function renderStats() {
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
   const top = s.agencies[0];
   const DT = t('dayTypes'), H = ['Darbadiena', 'Sestdiena', 'Svētdiena'];
-  const svc = svcCard(mode);
+  const svc = svcCard(mode), ca = caCard(svc, mode);
   const modeSel = ST.modes ?`<fieldset class="seg smode"><legend>${t('smLabel')}</legend>${['all', 'bus', 'rail'].map(m => `<label><input type="radio" name="smode" value="${m}"${m === mode ? ' checked' : ''}><span>${t('sm_' + m)}</span></label>`).join('')}</fieldset>` : '';
   v.innerHTML = `${modeSel}
   <section><h2>${t('sTitle', mode)}</h2>
@@ -1748,6 +1857,7 @@ function renderStats() {
     <div class="tile"><b>${dec(wt.speed, 1)} km/h</b><span>${t('tSpeed')}</span></div>
   </div>
   ${svc.html}
+  ${ca.html}
   <div class="cgrid">
     <div class="card"><h3>${t('hTitle', sunPct)}</h3><p class="c">${t('hDesc', peak)}</p>
       <div class="lgd"><span><i style="background:var(--s1)"></i>${DT.Darbadiena}</span><span><i style="background:var(--s2)"></i>${DT.Sestdiena}</span><span><i style="background:var(--s3)"></i>${DT.Svētdiena}</span></div>
@@ -1805,6 +1915,7 @@ function renderStats() {
   scatter($('#fs'), fares, med);
   densityMap($('#dens'), mode);
   svc.wire();
+  ca.wire();
   v.querySelectorAll('input[name=smode]').forEach(r => r.addEventListener('change', () => {
     statsMode = r.value; statsDone = false; densDraw = null; renderStats();
     v.querySelector(`input[name=smode][value=${statsMode}]`)?.focus();

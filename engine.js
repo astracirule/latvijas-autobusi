@@ -681,6 +681,13 @@ function makeEngine(N) {
     return { S: Int32Array.from(S), journeyTo: target => { const { C, F } = scan({ ...q, targets: [target] }); return hubWalks(extract(C, F, target), q); } };
   }
 
+  // Apgrieztā sasniedzamība: vēlākā izbraukšana no katras pieturas, lai ierastos kādā no q.targets līdz q.tA
+  // (-INF — nevar). Statistikai "līdz novada centram līdz 9:00".
+  function reachArr(q) {
+    scanArr({ ...q, origins: [] });
+    return Int32Array.from(Dd);
+  }
+
   // Kurās dienās (no `day`) caur vietas pieturām kursē reisi
   let stopTrips = null;
   function serviceDays(stopsList, day, n = 14) {
@@ -718,6 +725,6 @@ function makeEngine(N) {
     return v === 255 ? null : FR.pal[v];
   }
 
-  return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, isRail, stationR, dist, plan, reach, scan, serviceDays };
+  return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, isRail, stationR, dist, plan, reach, reachArr, scan, serviceDays };
 }
 if (typeof module !== 'undefined') module.exports = { makeEngine, unpackNetwork };
