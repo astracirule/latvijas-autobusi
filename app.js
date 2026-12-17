@@ -932,14 +932,16 @@ function drawRoad(thin) {
   const lw = thin ? 2.5 : Math.max(2.5, Math.min(5, view.sc * 0.8));
   ctx.save(); ctx.setLineDash([lw * 2.2, lw * 1.6]); ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.lineWidth = lw;
   ctx.strokeStyle = roadCol(); ctx.globalAlpha = 0.95;
+  let vis = 0;
   for (const it of ROAD.items) {
+    if (!vis && it.xs.some((x, i) => { const X = px(x), Y = py(it.ys[i]); return X > -5 && Y > -5 && X < W + 5 && Y < H + 5; })) vis = 1;
     ctx.beginPath();
     if (it.xs.length === 1) { ctx.arc(px(it.xs[0]), py(it.ys[0]), 4, 0, 7); ctx.stroke(); continue; }
     it.xs.forEach((x, i) => i ? ctx.lineTo(px(x), py(it.ys[i])) : ctx.moveTo(px(x), py(it.ys[i])));
     ctx.stroke();
   }
   ctx.restore();
-  return ROAD.items.length > 0;
+  return vis > 0; // leģendai: vai kāds posms ir redzams kartē
 }
 const roadCol = () => col.dark ? '#e39bff' : '#8a2be2';
 const roadLegHTML = () => `<span class="rline dash" style="--c:${roadCol()}"></span>${t('roadLegend')}`;
@@ -994,18 +996,20 @@ function nearestTraf(mx, my, maxd) {
 function drawTraffic(part) {
   if (!TRAF || (curView !== 'plan' && curView !== 'live')) return 0;
   const list = curView === 'live' ? TRAF.items : TRAF.slow, h = curView === 'live' ? 5 : 6.5;
+  let n = 0;
   for (const c of list) {
     if ((part === 'calm' && c.slow) || (part === 'slow' && !c.slow)) continue;
     const x = px(c.x), y = py(c.y);
     if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
     ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + h, y); ctx.lineTo(x, y + h); ctx.lineTo(x - h, y); ctx.closePath();
-    ctx.fillStyle = trafCol(c); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col.bg; ctx.stroke();
+    ctx.fillStyle = trafCol(c); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col.bg; ctx.stroke(); n++;
   }
-  return list.length;
+  return n; // leģendai: cik skaitītāju redzami
 }
-const trafLegHTML = () => curView === 'live'
-  ? `<span class="tdia" style="background:${col.dark ? '#46c07a' : '#1f8a4c'}"></span>${t('trafLegend')} · <span class="tdia" style="background:#e5484d"></span>${t('trafLegSlow')}`
-  : `<span class="tdia" style="background:#e5484d"></span>${t('trafLegSlowPlan')}`;
+// skatā Šobrīd zaļais un sarkanais atsevišķi, un tikai tie, kas kartē redzami
+const trafLegHTML = (calm, slow) => curView === 'live'
+  ? [calm ? `<div><span class="tdia" style="background:${col.dark ? '#46c07a' : '#1f8a4c'}"></span>${t('trafLegend')}</div>` : '', slow ? `<div><span class="tdia" style="background:#e5484d"></span>${t('trafLegSlow')}</div>` : ''].join('')
+  : `<div><span class="tdia" style="background:#e5484d"></span>${t('trafLegSlowPlan')}</div>`;
 
 // ---------- karte ----------
 const cv = $('#map'), ctx = cv.getContext('2d');
@@ -1129,6 +1133,7 @@ function drawMap() {
   const r = Math.max(1, Math.min(3, view.sc * 0.5));
   const reachMode = curView === 'reach' && reachRes;
   const legend = $('#mleg');
+  let stnVis = false; // leģendā "Stacija" tikai tad, ja kāda stacija redzama
   if (reachMode) {
     const { S, q } = reachRes;
     ctx.fillStyle = col.dot;
@@ -1139,7 +1144,7 @@ function drawMap() {
       ctx.fillStyle = cs[b];
       for (let i = 0; i < E.nS; i++) { const t = S[i] - q.t0; if (S[i] < E.INF && t <= bk[b] && (b === 0 || t > bk[b - 1])) { ctx.beginPath(); ctx.arc(px(SX[i]), py(SY[i]), r + 1.2, 0, 7); ctx.fill(); } }
     }
-    legend.hidden = false;
+    legend.hidden = false; legend.classList.remove('row');
     legend.innerHTML = `${t('legendReach')}<div class="rsteps">${bk.map((b, i) => `<span><i style="background:${cs[i]}"></i><small>${b / 60}\u00a0h</small></span>`).join('')}</div>`;
   } else {
     legend.hidden = true;
@@ -1147,7 +1152,11 @@ function drawMap() {
     for (let i = 0; i < E.nS; i++) ctx.fillRect(px(SX[i]) - r / 2, py(SY[i]) - r / 2, r, r);
     // dzelzceļa stacijas — lielāki violeti punkti ar maliņu, lai atšķiras no pieturām
     ctx.fillStyle = col.train; ctx.strokeStyle = col.bg; ctx.lineWidth = 1;
-    for (const i of railStops()) { ctx.beginPath(); ctx.arc(px(SX[i]), py(SY[i]), r + 1, 0, 7); ctx.fill(); ctx.stroke(); }
+    for (const i of railStops()) {
+      const x = px(SX[i]), y = py(SY[i]);
+      if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue;
+      ctx.beginPath(); ctx.arc(x, y, r + 1, 0, 7); ctx.fill(); ctx.stroke(); stnVis = true;
+    }
   }
   const hasRoad = drawRoad();
   let nTraf = 0;
@@ -1267,12 +1276,10 @@ function drawMap() {
     for (const b of pb) drawBus(px(b.x), py(b.y), true, busAng(b.T, b));
     // leģenda plānotājā, ja kartē ir kas vairāk par pašu maršrutu
     const jTr = j.legs.some(isTrain);
-    if (pb.length || hasRoad || nTraf || jTr) {
-      legend.hidden = false;
-      legend.innerHTML = `<div><span class="rline" style="background:${col.route}"></span>${t('legRoute')}</div>${jTr ? `<div><span class="rline" style="background:${col.train}"></span>${t('legTrain')}</div>` : ''}${pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : ''}${hasRoad ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}${STN_LEG()}`;
-    }
-  } else if (curView === 'plan' && (hasRoad || nTraf)) { legend.hidden = false; legend.innerHTML = [hasRoad ? roadLegHTML() : '', nTraf ? trafLegHTML() : ''].filter(Boolean).map(x => `<div>${x}</div>`).join('') + STN_LEG(); }
-  if (curView === 'plan' && legend.hidden) { legend.hidden = false; legend.innerHTML = STN_LEG(); }
+    // leģendā tikai tas, kas nav pašsaprotams: maršruta līniju skaidro, ja blakus ir vilciena posms vai kas cits
+    if (pb.length || hasRoad || nTraf || jTr) setLeg([`<div><span class="rline" style="background:${col.route}"></span>${t(jTr ? 'legBusLine' : 'legRoute')}</div>`, jTr ? `<div><span class="rline" style="background:${col.train}"></span>${t('legTrain')}</div>` : '', pb.length ? `<div><span class="bdot"></span>${t('legBus')}</div>` : '', hasRoad ? `<div>${roadLegHTML()}</div>` : '', nTraf ? trafLegHTML() : '', stnVis ? STN_LEG() : '']);
+    else setLeg([stnVis ? STN_LEG() : '']);
+  } else if (curView === 'plan') setLeg([hasRoad ? `<div>${roadLegHTML()}</div>` : '', nTraf ? trafLegHTML() : '', stnVis ? STN_LEG() : '']);
   if (curView === 'live' && live.at) {
     const selB = live.sel && live.list.find(b => b.key === live.sel);
     if (selB) {
@@ -1303,9 +1310,9 @@ function drawMap() {
         }
       }
     }
-    nTraf = drawTraffic('calm'); // skaitītāji virs mazajiem autobusiem, bet zem grupām, lai neaizsedz to skaitu
+    const nCalm = drawTraffic('calm'); // skaitītāji virs mazajiem autobusiem, bet zem grupām, lai neaizsedz to skaitu
     for (const c of busClu) drawClu(c);
-    drawTraffic('slow'); // lēnie virs visa, lai brīdinājums nepazūd
+    const nSlow = drawTraffic('slow'); // lēnie virs visa, lai brīdinājums nepazūd
     // vieta "No", no kuras sakārtots saraksts (virs autobusiem, lai to var atrast)
     if (A) {
       const s0 = A.s[0], x = px(SX[s0]), y = py(SY[s0]);
@@ -1316,8 +1323,7 @@ function drawMap() {
       const x = px(selB.x), y = py(selB.y), nm = rNum(N.routes[E.trips[selB.ti].r]);
       drawBus(x, y, true, busAng(E.trips[selB.ti], selB)); ctx.textAlign = 'center'; label(nm, x, y - 16, { size: 14 });
     }
-    legend.hidden = false;
-    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${busClu.length ? `<div><span class="bclu">3</span>${t('legClu')}</div>` : ''}${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}${STN_LEG()}`;
+    setLeg([`<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>`, busClu.length ? `<div><span class="bclu">3</span>${t('legClu')}</div>` : '', hasRoad ? `<div>${roadLegHTML()}</div>` : '', trafLegHTML(nCalm, nSlow), stnVis ? STN_LEG() : '']);
   }
   drawPopRing();
 }
@@ -1335,6 +1341,11 @@ function toMap() {
 }
 // pieturas paskaidrojums kartē: retām vietām maršruts (pēc tā tās atšķir), lielām — tikai atiešanu skaits (viens maršruts maldinātu)
 const placeHint = (p, s) => (E.isRail[s] ? t('station') + ' · ' : '') + (p.w >= 150 ? '' : esc(p.h) + ' · ') + t('depsWeek', num(E.wk[s]));
+// kartes leģenda kompaktās rindās; tukšu nerāda
+function setLeg(items) {
+  const lg = $('#mleg'), h = items.filter(Boolean).join('');
+  lg.classList.add('row'); lg.hidden = !h; if (h) lg.innerHTML = h;
+}
 const STN_LEG = () => `<div><span class="sdot"></span>${t('legStation')}</div>`;
 function nearest(mx, my, maxd = 12) {
   let b = -1, bd = maxd * maxd;
