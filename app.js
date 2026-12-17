@@ -742,10 +742,70 @@ function drawBus(x, y, big, ang) {
     ctx.fillStyle = '#0f3f8c'; ctx.fillRect(x - 5, y + 4, 2.5, 2.5); ctx.fillRect(x + 2.5, y + 4, 2.5, 2.5);
   }
 }
+// attālinātā kartē tuvus autobusus apvieno aplī ar skaitu (citādi Rīgā un ap autoostām ir oranža kaudze);
+// grupē ekrāna pikseļos, tāpēc, pietuvinot karti, grupas izjūk; gandrīz ielu līmenī vairs negrupē
+const CLU_R = 22, CLU_OFF = 160;
+let busClu = [], cluKeys = new Set();
+const cluRad = n => n === 1 ? 6 : Math.min(20, 9 + 2.2 * Math.log2(n));
+function clusterBuses(list) {
+  busClu = []; cluKeys = new Set();
+  if (view.sc >= CLU_OFF) return list;
+  const seeds = [], G = new Map(), R2 = CLU_R * CLU_R;
+  // pastāvīga secība, lai grupas nelēkā, kad autobusi ik pēc 5 s pavirzās
+  for (const b of [...list].sort((a, c) => a.key < c.key ? -1 : a.key > c.key ? 1 : 0)) {
+    const x = px(b.x), y = py(b.y);
+    if (x < -CLU_R || y < -CLU_R || x > W + CLU_R || y > H + CLU_R) continue; // ārpus kartes
+    const gx = Math.floor(x / CLU_R), gy = Math.floor(y / CLU_R);
+    let best = null, bd = R2;
+    for (let i = gx - 1; i <= gx + 1; i++) for (let k = gy - 1; k <= gy + 1; k++) for (const s of G.get(i * 1e5 + k) || []) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd) { bd = d; best = s; } }
+    if (best) best.m.push(b);
+    else { const s = { x, y, m: [b] }, key = gx * 1e5 + gy; seeds.push(s); (G.get(key) || G.set(key, []).get(key)).push(s); }
+  }
+  // grupas centrs = vidējais; apļi, kas pārklājas (Rīgā tādu daudz), apvieno, līdz neviens nepārklājas
+  const rad = cluRad;
+  let gs = seeds.map(s => { let sx = 0, sy = 0; for (const b of s.m) { sx += px(b.x); sy += py(b.y); } return { x: sx / s.m.length, y: sy / s.m.length, m: s.m }; });
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < gs.length; i++) for (let k = i + 1; k < gs.length; k++) {
+      const a = gs[i], c = gs[k], ra = rad(a.m.length), rc = rad(c.m.length);
+      if ((a.x - c.x) ** 2 + (a.y - c.y) ** 2 >= (ra + rc + 2) ** 2) continue;
+      const na = a.m.length, nc = c.m.length;
+      gs[i] = { x: (a.x * na + c.x * nc) / (na + nc), y: (a.y * na + c.y * nc) / (na + nc), m: a.m.concat(c.m) };
+      gs.splice(k, 1); k = i; again = true; // palielinātais aplis var pārklāt citus — pārbauda vēlreiz
+    }
+  }
+  const single = [];
+  for (const g of gs) {
+    if (g.m.length === 1) { single.push(g.m[0]); continue; }
+    for (const b of g.m) cluKeys.add(b.key);
+    busClu.push({ x: g.x, y: g.y, n: g.m.length, m: g.m, r: rad(g.m.length) });
+  }
+  return single;
+}
+function drawClu(c) {
+  ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7);
+  ctx.fillStyle = '#ffb81c'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#151a24'; ctx.stroke();
+  ctx.fillStyle = '#151a24'; ctx.font = `700 ${c.n >= 100 ? 11 : 12}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(c.n), c.x, c.y + 0.5); ctx.textBaseline = 'alphabetic';
+}
+const cluAt = (mx, my, pad) => busClu.find(c => (c.x - mx) ** 2 + (c.y - my) ** 2 <= (c.r + pad) ** 2);
+function cluTip(c) {
+  const r = c.m.reduce((a, b) => a + (N.routes[E.trips[b.ti].r][3] === 2), 0);
+  const nums = [...new Set(c.m.map(b => rNum(N.routes[E.trips[b.ti].r])))].sort((a, b) => a.localeCompare(b, 'lv', { numeric: true }));
+  return `<b>${esc(t('cluTip', num(c.n - r), num(r)))}</b><br><span class="meta">${esc(nums.slice(0, 8).join(', ') + (nums.length > 8 ? ', …' : ''))}<br>${esc(t('cluZoom'))}</span>`;
+}
+// klikšķis uz grupas: pietuvina tā, lai tās autobusi izklīst (vismaz 2,5 reizes)
+function zoomClu(c) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const b of c.m) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x); y0 = Math.min(y0, b.y); y1 = Math.max(y1, b.y); }
+  const fit = Math.min(W * 0.5 / Math.max(x1 - x0, 0.05), H * 0.5 / Math.max(y1 - y0, 0.05));
+  view.sc = Math.min(320, Math.max(view.sc * 2.5, Math.min(fit, view.sc * 8)));
+  view.cx = (x0 + x1) / 2; view.cy = (y0 + y1) / 2; view.user = true; drawMap();
+}
 function nearestBus(mx, my, maxd) {
   let b = null, bd = maxd * maxd;
   const keys = live.q.trim() ? new Set(liveShown().map(x => x.key)) : null;
-  for (const x of live.list) { if (keys && !keys.has(x.key)) continue; const dx = px(x.x) - mx, dy = py(x.y) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = x; } }
+  for (const x of live.list) { if ((keys && !keys.has(x.key)) || cluKeys.has(x.key)) continue; const dx = px(x.x) - mx, dy = py(x.y) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = x; } }
   return b;
 }
 
@@ -1062,6 +1122,7 @@ function setBase(on) {
 function drawMap() {
   if (!SX || !W) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  busClu = []; cluKeys = new Set();
   const based = drawBase();
   const r = Math.max(1, Math.min(3, view.sc * 0.5));
   const reachMode = curView === 'reach' && reachRes;
@@ -1218,10 +1279,31 @@ function drawMap() {
       T.s.forEach((s, k) => k ? ctx.lineTo(px(SX[s]), py(SY[s])) : ctx.moveTo(px(SX[s]), py(SY[s]))); ctx.stroke();
       drawRoad(true);
     }
-    for (const b of liveShown()) if (b !== selB) drawBus(px(b.x), py(b.y), false);
+    for (const b of clusterBuses(liveShown().filter(b => b !== selB))) drawBus(px(b.x), py(b.y), false);
+    const A = resolve('from');
+    // grupu, kas būtu zem vietas "No" marķiera vai nosaukuma (parasti Rīgas lielā grupa), pabīda blakus, lai skaits redzams
+    if (A) {
+      const ax = px(SX[A.s[0]]), ay = py(SY[A.s[0]]);
+      ctx.font = '600 13px Inter, system-ui, sans-serif';
+      const lb = [ax - 9, ay - 12, ax + 16 + ctx.measureText(A.n).width, ay + 9];
+      const over = (x, y, r) => x + r > lb[0] && x - r < lb[2] && y + r > lb[1] && y - r < lb[3];
+      for (const c of [...busClu]) {
+        if (!busClu.includes(c) || !over(c.x, c.y, c.r)) continue;
+        const d = Math.hypot(c.x - ax, c.y - ay), D = c.r + 11;
+        const cand = [d > 0.5 ? [(c.x - ax) / d, (c.y - ay) / d] : null, [-1, 0], [0, -1], [0, 1]].filter(Boolean).map(([ux, uy]) => [ax + ux * D, ay + uy * D]);
+        const p = cand.find(([x, y]) => !over(x, y, c.r)) || cand[1];
+        c.x = p[0]; c.y = p[1];
+        // pabīdītā grupa nedrīkst uzgulties kaimiņiem: tos pievieno tai (vieta paliek pabīdītā)
+        for (let i = 0; i < busClu.length; i++) {
+          const o = busClu[i];
+          if (o === c || (o.x - c.x) ** 2 + (o.y - c.y) ** 2 >= (o.r + c.r + 2) ** 2) continue;
+          c.m = c.m.concat(o.m); c.n = c.m.length; c.r = cluRad(c.n); busClu.splice(i, 1); i = -1;
+        }
+      }
+    }
+    for (const c of busClu) drawClu(c);
     nTraf = drawTraffic(); // skaitītāji virs mazajiem autobusiem, lai lēnie nepazūd zem tiem
     // vieta "No", no kuras sakārtots saraksts (virs autobusiem, lai to var atrast)
-    const A = resolve('from');
     if (A) {
       const s0 = A.s[0], x = px(SX[s0]), y = py(SY[s0]);
       ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = col.route; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = col.bg; ctx.stroke();
@@ -1232,7 +1314,7 @@ function drawMap() {
       drawBus(x, y, true, busAng(E.trips[selB.ti], selB)); ctx.textAlign = 'center'; label(nm, x, y - 16, { size: 14 });
     }
     legend.hidden = false;
-    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}${STN_LEG()}`;
+    legend.innerHTML = `<div><span class="bdot"></span>${t('liveLegend')} · ${hm(Math.floor(live.at.m) % 1440)}</div>${busClu.length ? `<div><span class="bclu">3</span>${t('legClu')}</div>` : ''}${ROAD && ROAD.items.length ? `<div>${roadLegHTML()}</div>` : ''}${nTraf ? `<div>${trafLegHTML()}</div>` : ''}${STN_LEG()}`;
   }
   drawPopRing();
 }
@@ -1306,6 +1388,12 @@ function setupMap() {
       tip.hidden = true; drawMap(); return;
     }
     if (e.pointerType !== 'mouse') return;
+    const clu = curView === 'live' && cluAt(mx, my, 2);
+    if (clu) {
+      tip.innerHTML = cluTip(clu); tip.hidden = false; cv.style.cursor = 'zoom-in';
+      tip.style.left = Math.min(mx + 14, W - 270) + 'px'; tip.style.top = (my + 14) + 'px';
+      return;
+    }
     const bus = curView === 'live' && nearestBus(mx, my, 10);
     if (bus) {
       const T = E.trips[bus.ti], R = N.routes[T.r];
@@ -1336,6 +1424,8 @@ function setupMap() {
     if (!wasClick) return;
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     if (curView === 'live') {
+      const cl = cluAt(mx, my, e.pointerType === 'mouse' ? 2 : 10);
+      if (cl) { tip.hidden = true; zoomClu(cl); return; }
       const b = nearestBus(mx, my, e.pointerType === 'mouse' ? 12 : 22);
       if (b) { selectBus(b.key, true); return; }
       const c = e.pointerType !== 'mouse' && nearestTraf(mx, my, 22);
