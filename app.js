@@ -1003,9 +1003,66 @@ function label(text, x, y, opt = {}) {
   ctx.lineWidth = 4; ctx.strokeStyle = col.bg; ctx.lineJoin = 'round'; ctx.fillStyle = opt.color || col.ink;
   ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
 }
+// ---------- pamatkarte: OpenStreetMap flīzes zem pieturām ----------
+// Lapas projekcija ir vienkārša (km no 24,1° E / 56,9° N), OSM — Web Mercator. Katru flīzi ievelk taisnstūrī starp tās
+// stūru koordinātām lapas projekcijā: vienas flīzes robežās atšķirība ir ~1 px. Flīzes izbalina, lai maršruti paliek galvenie.
+const OSM_URL = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+let baseOn = store.get('basemap', true), tileRAF = 0;
+const tiles = new Map();
+const lon2x = (lon, n) => (lon + 180) / 360 * n;
+const lat2y = (lat, n) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; };
+const x2lon = (x, n) => x / n * 360 - 180;
+const y2lat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
+function tile(z, x, y, load) {
+  const k = `${z}/${x}/${y}`;
+  let t = tiles.get(k);
+  if (t) { tiles.delete(k); tiles.set(k, t); return t.ok ? t.img : null; } // pēdējās lietotās paliek kešā
+  if (!load) return null;
+  const img = new Image();
+  t = { img, ok: false };
+  img.onload = () => { t.ok = true; if (!tileRAF) tileRAF = requestAnimationFrame(() => { tileRAF = 0; drawMap(); }); };
+  img.src = OSM_URL(z, x, y);
+  tiles.set(k, t);
+  if (tiles.size > 400) tiles.delete(tiles.keys().next().value);
+  return null;
+}
+function drawBase() {
+  if (!baseOn) return false;
+  // OSM tuvinājums: metri pikselī = 156543·cos(56,9°)/2^z; view.sc — pikseļi kilometrā
+  const z = Math.max(5, Math.min(18, Math.round(Math.log2(85.49 * view.sc * (DPR > 1.5 ? 1.4 : 1))))), n = 2 ** z;
+  const lonL = (view.cx - W / 2 / view.sc) / KX + 24.1, lonR = (view.cx + W / 2 / view.sc) / KX + 24.1;
+  const latT = 56.9 - (view.cy - H / 2 / view.sc) / KY, latB = 56.9 - (view.cy + H / 2 / view.sc) / KY;
+  const x0 = Math.floor(lon2x(lonL, n)), x1 = Math.floor(lon2x(lonR, n));
+  const y0 = Math.max(0, Math.floor(lat2y(latT, n))), y1 = Math.min(n - 1, Math.floor(lat2y(latB, n)));
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 150) return false;
+  let drawn = 0;
+  ctx.save();
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const X0 = px((x2lon(tx, n) - 24.1) * KX), X1 = px((x2lon(tx + 1, n) - 24.1) * KX);
+    const Y0 = py(-(y2lat(ty, n) - 56.9) * KY), Y1 = py(-(y2lat(ty + 1, n) - 56.9) * KY);
+    const w = X1 - X0 + 0.5, h = Y1 - Y0 + 0.5, img = tile(z, tx, ty, true);
+    if (img) { ctx.drawImage(img, X0, Y0, w, h); drawn++; continue; }
+    // kamēr flīze ielādējas — palielināta daļa no rupjākas, jau ielādētas flīzes
+    for (let d = 1; d <= 5 && z - d >= 0; d++) {
+      const pa = tile(z - d, tx >> d, ty >> d, false);
+      if (!pa) continue;
+      const s = 256 >> d;
+      ctx.drawImage(pa, (tx & ((1 << d) - 1)) * s, (ty & ((1 << d) - 1)) * s, s, s, X0, Y0, w, h); drawn++; break;
+    }
+  }
+  if (drawn) { ctx.globalAlpha = col.dark ? 0.62 : 0.32; ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+  return drawn > 0;
+}
+function setBase(on) {
+  baseOn = on; store.set('basemap', on);
+  $('#zbase').setAttribute('aria-pressed', String(on)); $('#osmattr').hidden = !on;
+  drawMap();
+}
 function drawMap() {
   if (!SX || !W) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  const based = drawBase();
   const r = Math.max(1, Math.min(3, view.sc * 0.5));
   const reachMode = curView === 'reach' && reachRes;
   const legend = $('#mleg');
@@ -1110,9 +1167,9 @@ function drawMap() {
       boxes.push(b); hits.push({ s: r.s, b: [x - 8, b[1], b[2], b[3]] }); label(nm, x + 8, y + 3, { size: 13 }); n++;
     }
   }
-  // pilsētu nosaukumi: ne virs maršruta, marķieriem un autobusiem
+  // pilsētu nosaukumi: ne virs maršruta, marķieriem un autobusiem (ar pamatkarti tos rāda OSM)
   ctx.textAlign = 'center';
-  for (const [n, la, lo, tier] of CITIES) {
+  if (!based) for (const [n, la, lo, tier] of CITIES) {
     if (tier === 2 && view.sc < 1.6) continue;
     const x = px((lo - 24.1) * KX), y = py(-(la - 56.9) * KY);
     const w = n.length * 7 + 8, b = [x - w / 2, y - 16, x + w / 2, y + 2];
@@ -1224,7 +1281,7 @@ function setupMap() {
   };
   new MutationObserver(() => { if (pop.hidden) popStop = -1; drawMap(); }).observe(pop, { attributes: true, attributeFilter: ['hidden'] });
   const zoomAt = (f, mx, my) => {
-    const ns = Math.min(80, Math.max(0.3, view.sc * f));
+    const ns = Math.min(320, Math.max(0.3, view.sc * f)); // līdz ~z15: ar pamatkarti redzamas ielas ap pieturu
     view.cx += (mx - W / 2) / view.sc - (mx - W / 2) / ns; view.cy += (my - H / 2) / view.sc - (my - H / 2) / ns;
     view.sc = ns; view.user = true; drawMap();
   };
@@ -1324,6 +1381,8 @@ function setupMap() {
   $('#zin').onclick = () => zoomAt(1.6, W / 2, H / 2);
   $('#zout').onclick = () => zoomAt(1 / 1.6, W / 2, H / 2);
   $('#zfit').onclick = fitAll;
+  $('#zbase').onclick = () => setBase(!baseOn);
+  $('#zbase').setAttribute('aria-pressed', String(baseOn)); $('#osmattr').hidden = !baseOn;
 }
 
 // ---------- skati ----------

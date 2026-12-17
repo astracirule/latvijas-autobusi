@@ -32,7 +32,8 @@ CSP = {
     # style="" atribūti HTML un JS veidotajā saturā
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     "font-src": ["https://fonts.gstatic.com"],
-    "img-src": ["'self'", "data:", "https://*.google-analytics.com", "https://*.googletagmanager.com"],
+    # pamatkartes flīzes (OpenStreetMap)
+    "img-src": ["'self'", "data:", "https://tile.openstreetmap.org", "https://*.google-analytics.com", "https://*.googletagmanager.com"],
     # road.json/traffic.json no GitHub, atsauksmju forma, Google Analytics 4
     "connect-src": ["'self'", "https://raw.githubusercontent.com", "https://api.web3forms.com",
                     "https://*.google-analytics.com", "https://*.analytics.google.com",
@@ -47,7 +48,7 @@ SECURITY = """\
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
   Content-Security-Policy: %s
 """
