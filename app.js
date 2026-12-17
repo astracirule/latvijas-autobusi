@@ -990,10 +990,12 @@ function nearestTraf(mx, my, maxd) {
   return b;
 }
 // skaitītāji kartē: rombi; "Šobrīd" — visi (krāsa pēc ātruma), plānotājā — tikai lēnie
-function drawTraffic() {
+// part: 'calm' — tikai nelēnie, 'slow' — tikai lēnie (skatā Šobrīd zaļos zīmē zem autobusu grupām, sarkanos virs)
+function drawTraffic(part) {
   if (!TRAF || (curView !== 'plan' && curView !== 'live')) return 0;
   const list = curView === 'live' ? TRAF.items : TRAF.slow, h = curView === 'live' ? 5 : 6.5;
   for (const c of list) {
+    if ((part === 'calm' && c.slow) || (part === 'slow' && !c.slow)) continue;
     const x = px(c.x), y = py(c.y);
     if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
     ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + h, y); ctx.lineTo(x, y + h); ctx.lineTo(x - h, y); ctx.closePath();
@@ -1301,8 +1303,9 @@ function drawMap() {
         }
       }
     }
+    nTraf = drawTraffic('calm'); // skaitītāji virs mazajiem autobusiem, bet zem grupām, lai neaizsedz to skaitu
     for (const c of busClu) drawClu(c);
-    nTraf = drawTraffic(); // skaitītāji virs mazajiem autobusiem, lai lēnie nepazūd zem tiem
+    drawTraffic('slow'); // lēnie virs visa, lai brīdinājums nepazūd
     // vieta "No", no kuras sakārtots saraksts (virs autobusiem, lai to var atrast)
     if (A) {
       const s0 = A.s[0], x = px(SX[s0]), y = py(SY[s0]);
