@@ -56,7 +56,7 @@ def download(dest):
         if name + ".txt" in z.namelist():
             with open(os.path.join(vdir, name + ".txt"), "wb") as f:
                 f.write(z.read(name + ".txt"))
-    return meta.get("metadata_modified", "")
+    return meta.get("metadata_modified", ""), rail.get("metadata_modified", "")
 
 
 def rows(gtfs, name):
@@ -143,7 +143,9 @@ def main():
     ap.add_argument("--start", help="pirmā diena YYYY-MM-DD (noklusēti: vakardiena)")
     ap.add_argument("--days", type=int, default=200)
     a = ap.parse_args()
-    modified = download(a.gtfs) if a.download else ""
+    modified, rail_modified = download(a.gtfs) if a.download else ("", "")
+    # brīdis, kad dati lejupielādēti un sagatavoti (UTC) — lapā "dati atjaunoti pirms …"
+    built_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     G = a.gtfs
     SRC = sources(G)
     print("  avoti:", ", ".join(d for d, _ in SRC), file=sys.stderr)
@@ -491,7 +493,7 @@ def main():
     stats = {
         "source": "https://data.gov.lv/dati/lv/dataset/" + DATASET,
         "rail_source": "https://data.gov.lv/dati/lv/dataset/" + RAIL_DATASET if len(SRC) > 1 else "",
-        "modified": modified, "built": dt.date.today().isoformat(),
+        "modified": modified, "rail_modified": rail_modified, "built": dt.date.today().isoformat(), "built_at": built_at,
         "start": start.isoformat(), "days": ndays, "week": wk.isoformat(),
         "holidays": {(d - start).days: n for d, n in hol.items() if 0 <= (d - start).days < ndays},
         **stats_for(range(len(trips))),
@@ -524,7 +526,7 @@ def main():
         if fr:
             fr[0] = [perm[x] for x in fr[0]]
     network = {
-        "v": 2, "start": start.isoformat(), "days": ndays,
+        "v": 2, "start": start.isoformat(), "days": ndays, "built": built_at,
         "agencies": [agencies.get(x, x) for x in alist],
         "routes": [[routes[r]["route_short_name"], routes[r]["route_long_name"], aidx[routes[r]["agency_id"]],
                     int(routes[r]["route_type"] or 3)] for r in rlist],

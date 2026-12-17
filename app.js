@@ -376,10 +376,29 @@ function renderPlan() {
 }
 
 const longDate = d => t('longDate', d);
+// ---------- datu svaigums: "atjaunoti pirms 2 h", ceļa dati "pirms 7 min" ----------
+let roadAt = null; // pēdējā road.json atjaunošana (arī ja dati par veciem, lai rādītu, ka tie nav svaigi)
+const rigaYMD = d => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Riga' });
+const rigaHM = d => d.toLocaleTimeString(t('locale'), { timeZone: 'Europe/Riga', hour: '2-digit', minute: '2-digit' });
+// "šodien 07:17", "vakar 07:15", "14. decembrī 07:16"
+function whenTxt(d) {
+  const y = rigaYMD(d), day = y === rigaYMD(new Date()) ? t('today') : y === rigaYMD(new Date(Date.now() - 864e5)) ? t('yesterday') : t('shortDate', new Date(y + 'T12:00:00'));
+  return `${day} ${rigaHM(d)}`;
+}
+const agoTxt = d => t('ago', Math.max(0, Math.floor((Date.now() - d) / 60e3))) ?? whenTxt(d);
+const ckanDate = s => s ? new Date(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z') : null; // data.gov.lv laiks ir UTC bez "Z"
+function renderFresh() {
+  if (!N) return;
+  $('#feedinfo').textContent = N.built ? t('feedFresh', agoTxt(new Date(N.built)), dayDate(N.days - 1)) : t('feedinfo', dayDate(1), dayDate(N.days - 1));
+  footSrc();
+}
 function footSrc() {
   if (!ST) return;
-  const d = new Date(ST.built + 'T12:00:00');
-  $('#footsrc').innerHTML = t('footSrc', `<a href="${esc(ST.source)}">data.gov.lv</a>` + (ST.rail_source ? `, <a href="https://www.vivi.lv/">vivi.lv</a>` : ''), longDate(d));
+  const built = ST.built_at ? new Date(ST.built_at) : new Date(ST.built + 'T12:00:00');
+  $('#footsrc').innerHTML = t('footSrc', `<a href="${esc(ST.source)}">data.gov.lv</a>` + (ST.rail_source ? `, <a href="https://www.vivi.lv/">vivi.lv</a>` : ''), ST.built_at ? agoTxt(built) : longDate(built), roadAt && agoTxt(roadAt));
+  const m = ckanDate(ST.modified), rm = ckanDate(ST.rail_modified);
+  $('#freshul').innerHTML = [t('freshBus', ST.built_at ? whenTxt(built) : longDate(built), m && whenTxt(m)), ST.rail_source ? t('freshRail', rm && whenTxt(rm)) : '', t('freshRoad', roadAt && whenTxt(roadAt)), t('freshPos')].filter(Boolean).map(x => `<li>${x}</li>`).join('');
+  $('#fresh').hidden = false;
 }
 // šaurā ekrānā pēc meklēšanas rezultāti ir zem formas: aizritina līdz tiem un pārliek fokusu uz virsrakstu
 // fokuss uz rezultātu virsrakstu (piem., pēc pārejas no citas sadaļas), lai tas nepazūd uz <body>
@@ -837,6 +856,7 @@ async function loadRoad() {
     const r = await fetch(ROAD_URL, { cache: 'no-cache' });
     if (!r.ok) return;
     const R = await r.json();
+    roadAt = new Date(R.updated); footSrc();
     // ja atjaunošana apstājusies (vecāki par 3 h), vecus brīdinājumus nerāda
     if (Date.now() - new Date(R.updated) > 3 * 3600e3) { ROAD = null; return; }
     prepRoad(R);
@@ -1560,7 +1580,7 @@ function setLang(l) {
   document.querySelectorAll('.sug').forEach(x => { x.hidden = true; });
   if (!N) return;
   relabel(); setPlace('from', sel.from); setPlace('to', sel.to); renderLoc(); dtNote();
-  $('#feedinfo').textContent = t('feedinfo', dayDate(1), dayDate(N.days - 1)); footSrc();
+  renderFresh();
   statsDone = false; densDraw = null; $('#statsview').innerHTML = '';
   route(true);
 }
@@ -1621,7 +1641,7 @@ async function init() {
   const [y, m, d] = N.start.split('-').map(Number);
   START = new Date(y, m - 1, d);
   buildPlaces(); readCol(); setupMap();
-  $('#feedinfo').textContent = t('feedinfo', dayDate(1), dayDate(N.days - 1)); footSrc();
+  renderFresh();
   const now = new Date();
   let day = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - START) / 864e5);
   if (day < 1 || day >= N.days) day = 1;
@@ -1649,6 +1669,7 @@ async function init() {
   fareEv.forEach(e => addEventListener(e, onAct, { capture: true, passive: true }));
   setTimeout(() => (window.requestIdleCallback || setTimeout)(() => loadStats()), 1500); // statistika un kājenes datums — pēc tam, kad plānotājs jau redzams
   loadRoad(); loadTraffic(); setInterval(() => { if (!document.hidden) { loadRoad(); loadTraffic(); } }, 5 * 60e3);
+  setInterval(() => { if (!document.hidden) renderFresh(); }, 60e3); // "pirms N min" ik minūti
   window.addEventListener('hashchange', route); window.addEventListener('popstate', route);
   const reTheme = () => { readCol(); drawMap(); if (densDraw) densDraw(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reTheme);
