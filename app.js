@@ -382,7 +382,8 @@ const rigaYMD = d => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Riga' });
 const rigaHM = d => d.toLocaleTimeString(t('locale'), { timeZone: 'Europe/Riga', hour: '2-digit', minute: '2-digit' });
 // "šodien 07:17", "vakar 07:15", "14. decembrī 07:16"
 function whenTxt(d) {
-  const y = rigaYMD(d), day = y === rigaYMD(new Date()) ? t('today') : y === rigaYMD(new Date(Date.now() - 864e5)) ? t('yesterday') : t('shortDate', new Date(y + 'T12:00:00'));
+  const y = rigaYMD(d), now = rigaYMD(new Date()), x = new Date(y + 'T12:00:00');
+  const day = y === now ? t('today') : y === rigaYMD(new Date(Date.now() - 864e5)) ? t('yesterday') : y.slice(0, 4) === now.slice(0, 4) ? t('shortDate', x) : longDate(x);
   return `${day} ${rigaHM(d)}`;
 }
 const agoTxt = d => t('ago', Math.max(0, Math.floor((Date.now() - d) / 60e3))) ?? whenTxt(d);
@@ -396,8 +397,9 @@ function footSrc() {
   if (!ST) return;
   const built = ST.built_at ? new Date(ST.built_at) : new Date(ST.built + 'T12:00:00');
   $('#footsrc').innerHTML = t('footSrc', `<a href="${esc(ST.source)}">data.gov.lv</a>` + (ST.rail_source ? `, <a href="https://www.vivi.lv/">vivi.lv</a>` : ''), ST.built_at ? agoTxt(built) : longDate(built), roadAt && agoTxt(roadAt));
-  const m = ckanDate(ST.modified), rm = ckanDate(ST.rail_modified);
-  $('#freshul').innerHTML = [t('freshBus', ST.built_at ? whenTxt(built) : longDate(built), m && whenTxt(m)), ST.rail_source ? t('freshRail', rm && whenTxt(rm)) : '', t('freshRoad', roadAt && whenTxt(roadAt)), t('freshPos')].filter(Boolean).map(x => `<li>${x}</li>`).join('');
+  // Vivi datu kopas data.gov.lv izmaiņu laiks netiek rādīts: tur mainās tikai apraksts (2025. g. februāris), saraksta zip vivi.lv — biežāk
+  const m = ckanDate(ST.modified);
+  $('#freshul').innerHTML = [t('freshBus', ST.built_at ? whenTxt(built) : longDate(built), m && whenTxt(m)), ST.rail_source ? t('freshRail') : '', t('freshRoad', roadAt && whenTxt(roadAt)), t('freshPos')].filter(Boolean).map(x => `<li>${x}</li>`).join('');
   $('#fresh').hidden = false;
 }
 // šaurā ekrānā pēc meklēšanas rezultāti ir zem formas: aizritina līdz tiem un pārliek fokusu uz virsrakstu
