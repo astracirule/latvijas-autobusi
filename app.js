@@ -1594,6 +1594,97 @@ function modeWk(mode) {
   }
   return { wk, on };
 }
+// ---------- apkalpojuma līmenis katrai vietai (backlog 10.1) ----------
+// Atiešanas no vietas (visas tās pieturas; viens reiss skaitās vienreiz) tipiskās nedēļas trešdienā, sestdienā un svētdienā.
+// Nakts reisi pēc 24:00 pieskaitīti nākamajai dienai. Līmeņi pēc darbdienas atiešanām.
+const SV_LV = [['h', 30, '#2166ac', '#4f8fd6'], ['m', 10, '#67a9cf', '#7fb8de'], ['l', 3, '#f4a582', '#f4a582'], ['v', 1, '#d6604d', '#e0705e'], ['n', 0, '#b2182b', '#ff5a6e']];
+const svCol = k => SV_LV.find(x => x[0] === k)[col.dark ? 3 : 2];
+function serviceLevels(mode) {
+  const w0 = Math.round((new Date(ST.week + 'T00:00:00') - START) / 864e5), D = [w0 + 2, w0 + 5, w0 + 6];
+  const nP = N.places.length, cnt = [new Int32Array(nP), new Int32Array(nP), new Int32Array(nP)];
+  const seen = new Int32Array(nP).fill(-1), served = new Uint8Array(nP), pStop = new Int32Array(nP).fill(-1), times = new Map();
+  E.trips.forEach((T, ti) => {
+    if (mode !== 'all' && (N.routes[T.r][3] === 2) !== (mode === 'rail')) return;
+    const M = E.masks[T.m], n = T.s.length;
+    for (let k = 0; k < n - 1; k++) { const p = E.placeOf[T.s[k]]; served[p] = 1; if (pStop[p] < 0) pStop[p] = T.s[k]; }
+    D.forEach((d, di) => {
+      for (const sh of [0, 1]) { // sh=1: iepriekšējās dienas reiss, kas no vietas atiet pēc pusnakts
+        if (!M[d - sh]) continue;
+        for (let k = 0; k < n - 1; k++) {
+          const tm = T.dep[k] - sh * 1440;
+          if (tm < 0 || tm >= 1440) continue;
+          const p = E.placeOf[T.s[k]], key = (ti * 3 + di) * 2 + sh;
+          if (seen[p] === key) continue;
+          seen[p] = key; cnt[di][p]++;
+          if (!di) (times.get(p) || times.set(p, []).get(p)).push(tm);
+        }
+      }
+    });
+  });
+  const rows = [];
+  for (let p = 0; p < nP; p++) {
+    if (!served[p]) continue;
+    const wd = cnt[0][p], tt = (times.get(p) || []).sort((a, b) => a - b);
+    let gap = 0;
+    for (let i = 1; i < tt.length; i++) gap = Math.max(gap, tt[i] - tt[i - 1]);
+    rows.push({ p, s: pStop[p], wd, sa: cnt[1][p], su: cnt[2][p], first: tt[0], last: tt[tt.length - 1], gap: tt.length > 1 ? gap : null, lv: SV_LV.find(x => wd >= x[1])[0] });
+  }
+  return { rows, day: D[0] };
+}
+function svcMap(c, rows) {
+  const g = c.getContext('2d'), tip = c.parentElement.querySelector('.ctip');
+  let pts = [];
+  const draw = () => {
+    const d = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    const sc = Math.min((w - 20) / 430, (h - 20) / 220), X = x => w / 2 + (x - 10) * sc, Y = y => h / 2 + y * sc;
+    pts = [];
+    // labi apkalpotās vietas apakšā, vājāk apkalpotās virspusē un lielākas — tās ir svarīgākās
+    for (const k of ['h', 'm', 'l', 'v', 'n']) {
+      g.fillStyle = svCol(k); const r = k === 'h' || k === 'm' ? 1.6 : 2.2;
+      for (const x of rows) if (x.lv === k) { const px_ = X(SX[x.s]), py_ = Y(SY[x.s]); g.beginPath(); g.arc(px_, py_, r, 0, 7); g.fill(); pts.push([px_, py_, x]); }
+    }
+  };
+  new ResizeObserver(draw).observe(c);
+  c.addEventListener('pointermove', e => {
+    const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let b = null, bd = 64;
+    for (const [x, y, row] of pts) { const dd = (x - mx) ** 2 + (y - my) ** 2; if (dd <= bd) { bd = dd; b = row; } }
+    if (!b) { tip.style.display = 'none'; return; }
+    tip.innerHTML = `<b>${esc(places[b.p].n)}</b>${places[b.p].h ? ` <span class="meta">${esc(places[b.p].h)}</span>` : ''}<br>${t('svTip', num(b.wd), num(b.sa), num(b.su))}`;
+    tip.style.display = 'block'; tip.style.left = Math.min(mx + 12, r.width - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(0, my - tip.offsetHeight - 8) + 'px';
+  });
+  c.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+}
+function svcCard(mode) {
+  const { rows, day } = serviceLevels(mode), n = rows.length;
+  const by = Object.fromEntries(SV_LV.map(([k]) => [k, rows.filter(r => r.lv === k).length]));
+  const weak = by.v + by.n, noWe = rows.filter(r => !r.sa && !r.su).length, mx = Math.max(...Object.values(by), 1);
+  const pct = x => n ? Math.round(x / n * 100) : 0;
+  const bars = SV_LV.map(([k]) => `<div class="hr"><span><i class="svdot" style="background:${svCol(k)}"></i>${t('svL')[k]}</span><span class="bw" aria-hidden="true"><i style="width:${(by[k] / mx * 100).toFixed(1)}%;background:${svCol(k)}"></i></span><span class="v">${num(by[k])} · ${pct(by[k])}${lang === 'en' ? '' : '\u00a0'}%</span></div>`).join('');
+  const html = `<div class="card svc"><h3>${t('svTitle', num(weak), pct(weak))}</h3><p class="c">${t('svDesc', dLabel(day))}</p>
+    <div class="svgrid"><div><div class="hb" role="list">${bars}</div><p class="c">${t('svWeekend', num(noWe), pct(noWe))}</p></div>
+    <div class="fig svfig"><canvas id="svmap"></canvas><div class="ctip"></div></div></div>
+    <details class="more" id="svmore"><summary>${t('svTable')}</summary>
+      <div class="svf"><label>${t('svShow')} <select id="svlv">${SV_LV.map(([k]) => `<option value="${k}"${k === 'v' ? ' selected' : ''}>${t('svL')[k]} (${num(by[k])})</option>`).join('')}</select></label>
+      <label>${t('svFind')} <input id="svq" type="search" spellcheck="false" autocomplete="off"></label></div>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th class="n">${t('thWd')}</th><th class="n">${t('thSa')}</th><th class="n">${t('thSu')}</th><th class="n">${t('thSpan')}</th><th class="n">${t('thGap')}</th></tr></thead><tbody id="svbody"></tbody></table></div>
+      <p class="meta" id="svcnt"></p></details></div>`;
+  const wire = () => {
+    svcMap($('#svmap'), rows);
+    const body = $('#svbody'), sel = $('#svlv'), q = $('#svq');
+    const fill = () => {
+      const qq = norm(q.value.trim()), list = rows.filter(r => r.lv === sel.value && (!qq || norm(places[r.p].n + ' ' + places[r.p].h).includes(qq)))
+        .sort((a, b) => a.wd - b.wd || places[a.p].n.localeCompare(places[b.p].n, 'lv'));
+      const show = list.slice(0, 200);
+      const L = [t('place'), t('thWd'), t('thSa'), t('thSu'), t('thSpan'), t('thGap')].map(esc);
+      body.innerHTML = show.map(r => `<tr><td data-l="${L[0]}">${esc(places[r.p].n)}${places[r.p].h ? `<br><small class="meta">${esc(places[r.p].h)}</small>` : ''}</td><td class="n" data-l="${L[1]}">${num(r.wd)}</td><td class="n" data-l="${L[2]}">${num(r.sa)}</td><td class="n" data-l="${L[3]}">${num(r.su)}</td><td class="n" data-l="${L[4]}">${r.first != null ? `${hm(r.first)}–${hm(r.last)}` : '–'}</td><td class="n" data-l="${L[5]}">${r.gap != null ? dur(r.gap) : '–'}</td></tr>`).join('') || `<tr><td colspan="6">${t('svNone')}</td></tr>`;
+      $('#svcnt').textContent = list.length > show.length ? t('svMore', num(show.length), num(list.length)) : '';
+    };
+    sel.onchange = fill; q.oninput = fill; fill();
+  };
+  return { html, wire };
+}
 function densityMap(c, mode) {
   const g = c.getContext('2d'), { wk, on } = modeWk(mode), big = mode === 'rail' ? 2 : 1;
   const steps = [[1, 7], [8, 50], [51, 150], [151, 500], [501, 1e9]];
@@ -1643,7 +1734,8 @@ function renderStats() {
   const ag = s.agencies.filter(a => a.trips > 0), agMax = Math.max(...ag.map(a => a.trips));
   const top = s.agencies[0];
   const DT = t('dayTypes'), H = ['Darbadiena', 'Sestdiena', 'Svētdiena'];
-  const modeSel = ST.modes ? `<fieldset class="seg smode"><legend>${t('smLabel')}</legend>${['all', 'bus', 'rail'].map(m => `<label><input type="radio" name="smode" value="${m}"${m === mode ? ' checked' : ''}><span>${t('sm_' + m)}</span></label>`).join('')}</fieldset>` : '';
+  const svc = svcCard(mode);
+  const modeSel = ST.modes ?`<fieldset class="seg smode"><legend>${t('smLabel')}</legend>${['all', 'bus', 'rail'].map(m => `<label><input type="radio" name="smode" value="${m}"${m === mode ? ' checked' : ''}><span>${t('sm_' + m)}</span></label>`).join('')}</fieldset>` : '';
   v.innerHTML = `${modeSel}
   <section><h2>${t('sTitle', mode)}</h2>
     <p class="lead">${t('sLead', wkL, num(wt.trips), dec(wt.km / 1e6, 2), dec(s.median_km, 1), s.median_min, mode)}</p></section>
@@ -1655,6 +1747,7 @@ function renderStats() {
     <div class="tile"><b>${t('tKmVal', dec(wt.km / 1e6, 2))}</b><span>${t('tKm')}</span></div>
     <div class="tile"><b>${dec(wt.speed, 1)} km/h</b><span>${t('tSpeed')}</span></div>
   </div>
+  ${svc.html}
   <div class="cgrid">
     <div class="card"><h3>${t('hTitle', sunPct)}</h3><p class="c">${t('hDesc', peak)}</p>
       <div class="lgd"><span><i style="background:var(--s1)"></i>${DT.Darbadiena}</span><span><i style="background:var(--s2)"></i>${DT.Sestdiena}</span><span><i style="background:var(--s3)"></i>${DT.Svētdiena}</span></div>
@@ -1711,6 +1804,7 @@ function renderStats() {
   dsvg.addEventListener('pointerleave', () => dt.style.display = 'none');
   scatter($('#fs'), fares, med);
   densityMap($('#dens'), mode);
+  svc.wire();
   v.querySelectorAll('input[name=smode]').forEach(r => r.addEventListener('change', () => {
     statsMode = r.value; statsDone = false; densDraw = null; renderStats();
     v.querySelector(`input[name=smode][value=${statsMode}]`)?.focus();
