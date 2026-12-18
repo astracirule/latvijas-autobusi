@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d1320" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Brauciena plānotājs ar pārsēšanos Latvijas autobusiem un Vivi vilcieniem — arī uz vietām, kur autobuss pienāk reizi nedēļā. Biļešu cenas, transports šobrīd kartē un statistika.">
 <link rel="canonical" href="https://brauc.online/">
 <meta property="og:type" content="website">
@@ -36,12 +36,12 @@
    COLOUR and TYPE: neitrāls fons, gaišā un tumšā shēma līdzvērtīgas, viens dzeltens akcents; viss Inter (tabulāri cipari laikiem).
    LAYOUT: mierīga galvene lapas krāsā ar cilnēm; kreisajā kolonnā forma un varianti, labajā karte; zem 900px viss vienā kolonnā. */
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0d1320);--panel:light-dark(#f3f5f9,#141c2d);--ink:light-dark(#151a24,#e8ecf3);--mut:light-dark(#596275,#9aa4b5);
---line:light-dark(#dfe3ea,#283247);--band:light-dark(#0f3f8c,#0f2e66);--acc:#ffb81c;--accink:#151a24;
---dot:light-dark(#a3adc0,#3c4964);--route:light-dark(#0f3f8c,#7fb0ff);--train:light-dark(#6a3fb5,#b388ff);--trainink:light-dark(#fff,#1a1030);--walk:light-dark(#596275,#9aa4b5);
+--bg:light-dark(#ffffff,#0e0f11);--panel:light-dark(#f3f5f9,#1a1c20);--ink:light-dark(#151a24,#eef0f2);--mut:light-dark(#596275,#a3a8b0);
+--line:light-dark(#dfe3ea,#2e3238);--band:light-dark(#0f3f8c,#0f2e66);--acc:#ffb81c;--accink:#151a24;
+--dot:light-dark(#a3adc0,#4b5058);--route:light-dark(#0f3f8c,#7fb0ff);--train:light-dark(#6a3fb5,#b388ff);--trainink:light-dark(#fff,#1a1030);--walk:light-dark(#596275,#a3a8b0);
 --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);
 --sans:Inter,system-ui,"Segoe UI",sans-serif;
---grid:light-dark(#e7e7e7,#303030);--focus:light-dark(#0f3f8c,#ffb81c);--axis:light-dark(#c2c2c2,#474747);--card:light-dark(#ffffff,#111a2b)}
+--grid:light-dark(#e7e7e7,#303030);--focus:light-dark(#0f3f8c,#ffb81c);--axis:light-dark(#c2c2c2,#474747);--card:light-dark(#ffffff,#222529)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);font-optical-sizing:auto;overflow-x:clip}
@@ -82,7 +82,7 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
 .smode{grid-template-columns:repeat(3,1fr);max-width:440px;margin:0 0 18px;border-color:var(--fline)}
 .smode label{margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;cursor:pointer;color:var(--mut);font-size:15px;font-weight:600;position:relative}
-.smode label:has(input:checked){background:light-dark(#ffffff,#2c3d61);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--fline)}
+.smode label:has(input:checked){background:light-dark(#ffffff,#363a41);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--fline)}
 .f .seg label:has(input:checked){background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 .seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:1px}
 .od{display:grid;gap:4px}.rh .rd::first-letter{text-transform:uppercase}
@@ -107,7 +107,7 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .fav{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;background:var(--card);max-width:100%}
 .fav button{border:0;background:none;cursor:pointer;min-height:40px;font-size:15px}
 .fav .fgo{padding:4px 4px 4px 12px;font-weight:600;text-align:left;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fav[aria-current=true]{background:light-dark(#e3ecfa,#1d2c4a);border-color:light-dark(#b9cdef,#34497a)}.fav .fgo:hover{text-decoration:underline}
+.fav[aria-current=true]{background:light-dark(#e3ecfa,#272a30);border-color:light-dark(#b9cdef,#454a52)}.fav .fgo:hover{text-decoration:underline}
 .fav .fx{padding:0 12px;color:var(--mut);font-size:18px;border-radius:0 10px 10px 0}.fav .fx:hover{background:var(--panel);color:var(--ink)}
 .rhrow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:20px}.rhrow .rh{margin-top:0;flex:1 1 auto}
 .favbtn{flex:none;width:44px;height:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}.favbtn svg{width:24px;height:24px}
@@ -231,10 +231,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){.jc{transition:box-shadow .15s}}
 
 /* --- UX vērtējuma 1. kārtas labojumi --- */
-:root{--fline:light-dark(#7c8699,#62708c)}
+:root{--fline:light-dark(#7c8699,#6e747d)}
 main{min-height:calc(100vh - 150px)}#feedinfo{min-height:1.55em}
 .f input,.f select,.fbdlg textarea{border-color:var(--fline)}.seg{border-color:var(--fline)}
-.f .seg label:has(input:checked){background:light-dark(#ffffff,#2c3d61);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--fline)}
+.f .seg label:has(input:checked){background:light-dark(#ffffff,#363a41);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--fline)}
 .callout{border-left:0;background:light-dark(#fff6df,#2a2410)}.roadn{border-left:0;padding-left:0}
 nav a{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
 .linkbtn{min-height:44px}.fav button{min-height:44px}.fav .fx{min-width:44px}
