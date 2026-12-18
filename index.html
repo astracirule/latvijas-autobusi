@@ -7,7 +7,8 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#0f3f8c">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1320" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Brauciena plānotājs ar pārsēšanos Latvijas autobusiem un Vivi vilcieniem — arī uz vietām, kur autobuss pienāk reizi nedēļā. Biļešu cenas, transports šobrīd kartē un statistika.">
 <link rel="canonical" href="https://brauc.online/">
 <meta property="og:type" content="website">
@@ -27,46 +28,46 @@
 <meta name="claude:search" content="Latvijas starppilsētu un vietējās nozīmes autobusu un Vivi vilcienu maršrutu plānotājs, kas no atvērtajiem kustības saraksta datiem atrod braucienus ar pārsēšanos, arī uz mazāk apdzīvotām vietām. Lietotājs izvēlas sākuma un galamērķa pieturu vai vilcienu staciju, datumu un laiku, redz brauciena variantus ar biļešu cenām un līniju uz zīmētas pieturu un staciju kartes, var apskatīt, kur var aizbraukt dažu stundu laikā. Ietver arī statistiku par autobusu un vilcienu reisiem, pārvadātājiem, pieturām un biļešu cenām. Līdzīgs autoostas sarakstu tablo un ceļu atlantam. Pieejams latviešu un angļu valodā (Latvia bus and train trip planner, timetable statistics).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Merriweather:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: praktisks ceļotāja rīks, mierīgs un precīzs, kā labs autoostas saraksts.
-   IDEA: autoostas tablo + ceļu atlants: lielie izbraukšanas laiki, numurētas līnijas.
+   REFERENCES (18.12.2026): NS reisplanner (mierīgums, tīrība) un 9292 (izvēles iespējas, kartītes); HSL raibums noraidīts.
    PICTURE: pašu zīmēta Latvijas karte no 10 000 pieturu punktiem ar iezīmētu braucienu.
-   COLOUR and TYPE: ceļa zīmju zilais laukums, balts papīrs, dzeltens akcents; Merriweather virsrakstiem, Inter tekstam un laikiem (tabulāri cipari).
-   LAYOUT: zila josla ar nosaukumu un cilnēm; kreisajā kolonnā forma un varianti, labajā karte; zem 900px viss vienā kolonnā. */
+   COLOUR and TYPE: neitrāls fons, gaišā un tumšā shēma līdzvērtīgas, viens dzeltens akcents; viss Inter (tabulāri cipari laikiem).
+   LAYOUT: mierīga galvene lapas krāsā ar cilnēm; kreisajā kolonnā forma un varianti, labajā karte; zem 900px viss vienā kolonnā. */
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0d1320);--panel:light-dark(#f3f5f9,#141c2d);--ink:light-dark(#151a24,#e8ecf3);--mut:light-dark(#596275,#9aa4b5);
---line:light-dark(#dfe3ea,#283247);--band:light-dark(#0f3f8c,#0f2e66);--bandink:#ffffff;--acc:#ffb81c;--accink:#151a24;
+--line:light-dark(#dfe3ea,#283247);--band:light-dark(#0f3f8c,#0f2e66);--acc:#ffb81c;--accink:#151a24;
 --dot:light-dark(#a3adc0,#3c4964);--route:light-dark(#0f3f8c,#7fb0ff);--train:light-dark(#6a3fb5,#b388ff);--trainink:light-dark(#fff,#1a1030);--walk:light-dark(#596275,#9aa4b5);
 --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);
---sans:Inter,system-ui,"Segoe UI",sans-serif;--serif:Merriweather,Georgia,"Times New Roman",serif;
+--sans:Inter,system-ui,"Segoe UI",sans-serif;
 --grid:light-dark(#e7e7e7,#303030);--focus:light-dark(#0f3f8c,#ffb81c);--axis:light-dark(#c2c2c2,#474747);--card:light-dark(#ffffff,#111a2b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);font-optical-sizing:auto;overflow-x:clip}
-h1,h2,h3,.t{font-family:var(--serif);font-weight:700;line-height:1.2;margin:0}
+h1,h2,h3,.t{font-family:var(--sans);font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0}
 h2{font-size:clamp(24px,2.8vw,32px);text-wrap:balance}h3{font-size:19px;margin-bottom:10px}
 a{color:inherit}
 button,input,select{font:inherit;font-size:16px;color:inherit}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-header :focus-visible{outline-color:#ffb81c}
 .sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 h2.h3{font-size:19px;margin:0 0 10px}
-header{background:var(--band);color:var(--bandink);padding:18px max(4vw,16px) 0}
+header{background:var(--bg);color:var(--ink);padding:16px max(4vw,16px) 0;border-bottom:1px solid var(--line)}
 .hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t l" "t f";align-items:end;gap:8px 28px;max-width:1400px;margin:0 auto}
 .htitle{grid-area:t}#lang{grid-area:l;justify-self:end;align-self:start}#feedinfo{grid-area:f;text-align:right;margin:0}
 @media(max-width:1000px){.hrow{grid-template-areas:"t l" "f f"}#feedinfo{text-align:left}}
-h1{font-size:clamp(26px,3.4vw,40px);display:flex;align-items:center;gap:14px}
-.sign{width:44px;height:44px;flex:none}
-.sub{opacity:.85;margin:4px 0 0;max-width:62ch}
-.langbtn{min-height:44px;min-width:52px;padding:0 14px;border-radius:20px;border:2px solid #ffffff99;background:transparent;color:#fff;font-weight:700;cursor:pointer}
-.langbtn:hover{background:#ffffff22}
-nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:16px auto 0}
-nav a{padding:10px 16px 12px;text-decoration:none;border-radius:8px 8px 0 0;font-weight:600;color:var(--bandink);opacity:.85}
-nav a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
+h1{font-size:clamp(20px,1.9vw,24px);display:flex;align-items:center;gap:12px}
+.sign{width:36px;height:36px;flex:none}
+.sub{color:var(--mut);font-size:14px;margin:4px 0 0;max-width:62ch}
+.langbtn{min-height:44px;min-width:52px;padding:0 14px;border-radius:10px;border:1px solid var(--fline);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
+.langbtn:hover{background:var(--panel)}
+nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:14px auto 0;padding-bottom:10px}
+nav a{padding:10px 16px;text-decoration:none;border-radius:10px;font-weight:600;color:var(--mut)}
+nav a:hover{color:var(--ink)}
+nav a[aria-current=page]{background:var(--panel);color:var(--ink)}
 .ns{display:none}@media(max-width:600px){.nl{display:none}.ns{display:inline}}
 main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
-@media(max-width:600px){header{padding:10px 16px 0}.hrow{align-items:center}#lang{align-self:center}h1{font-size:19px;gap:10px}.sign{width:32px;height:32px}[data-t=tagline],#feedinfo{display:none}nav{margin-top:10px;flex-wrap:nowrap;overflow-x:auto}nav{gap:2px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{flex:1 1 auto;text-align:center;padding:9px 6px 11px;white-space:nowrap;font-size:14px}.split{padding-top:14px}}
+@media(max-width:600px){header{padding:8px 16px 0}.hrow{align-items:center}#lang{align-self:center}h1{font-size:19px;gap:10px}.sign{width:32px;height:32px}[data-t=tagline],#feedinfo{display:none}nav{margin-top:10px;flex-wrap:nowrap;overflow-x:auto}nav{gap:2px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{flex:1 1 auto;text-align:center;padding:10px 6px;white-space:nowrap;font-size:14px}.split{padding-top:14px}}
 .split{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px;padding-top:24px}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.mapwrap{position:relative!important;top:0!important;height:60vh!important;aspect-ratio:auto!important;min-height:340px;scroll-margin-top:8px}}
 .panel{background:var(--panel);border-radius:14px;padding:18px}
@@ -113,7 +114,7 @@ main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .favbtn[aria-pressed=true] svg{fill:var(--acc);stroke:light-dark(#8a5a00,var(--acc))}.callout .favbtn{width:auto;padding:0 14px;gap:6px}
 details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px}
 .msg{color:var(--mut);margin:14px 2px}
-.rh{font:400 16px/1.4 var(--sans);margin:20px 2px 0;color:var(--ink);text-wrap:balance}.rh .rd{display:block;font:700 21px/1.25 var(--serif);margin-bottom:4px}
+.rh{font:400 16px/1.4 var(--sans);margin:20px 2px 0;color:var(--ink);text-wrap:balance}.rh .rd{display:block;font:700 21px/1.25 var(--sans);letter-spacing:-.015em;margin-bottom:4px}
 .dsep{font:600 14px/1.3 var(--sans);color:var(--mut);margin:8px 2px -4px;padding-bottom:4px;border-bottom:1px solid var(--line)}.dsep:first-child{margin-top:0}
 .res{display:grid;gap:12px;margin-top:16px}#out{scroll-margin-top:8px}#out h2:focus,#out .ct:focus{outline:none}
 .jc{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0}
@@ -164,7 +165,7 @@ details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:
 .mtip,.pop{position:absolute;z-index:4;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;pointer-events:none;box-shadow:0 6px 20px #0002;max-width:260px}
 .pop{pointer-events:auto;padding:10px}
 .pop .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.mleg small{white-space:nowrap}.rcount{font:700 24px/1.2 var(--serif);margin:0 0 6px}
+.mleg small{white-space:nowrap}.rcount{font:700 24px/1.2 var(--sans);letter-spacing:-.015em;margin:0 0 6px}
 .mleg{position:absolute;left:10px;bottom:10px;z-index:3;background:var(--card);border-radius:10px;padding:8px 10px;font-size:13px;border:1px solid var(--line)}
 .ramp{display:flex;gap:2px;margin-top:4px}.ramp span{flex:1;height:10px;border-radius:2px}
 .rl{display:flex;justify-content:space-between;gap:12px;color:var(--mut)}
