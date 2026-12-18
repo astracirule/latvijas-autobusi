@@ -137,7 +137,7 @@ details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:
 .chip{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:1px 8px;font-weight:600;font-size:14px;background:var(--band);color:#fff;white-space:nowrap}
 .chip.w{background:transparent;color:var(--mut);border:1px dashed var(--line)}
 .chip.tr{background:var(--train);color:var(--trainink)}
-.jc.has-tr{border-left:5px solid var(--train)}
+
 .trtag{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;background:var(--train);color:var(--trainink);border-radius:6px;padding:1px 6px;vertical-align:2px}
 .rail.tr::before{background:var(--train)}.rail.tr i{border-color:var(--train)}
 .legs{margin:12px 0 0;padding:0;list-style:none;display:none}
@@ -272,6 +272,29 @@ main:focus,#map:focus{outline:none}
 @media(min-width:700px) and (max-height:500px) and (orientation:landscape){.split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}.mapwrap{position:sticky!important;top:8px!important;align-self:start;height:calc(100vh - 16px)!important}.mapwrap .mob{display:none!important}.tomap{display:none!important}}
 .favbtn[aria-pressed=true]{background:light-dark(#fff1cc,#3a2c08);border-color:light-dark(#d99a00,#ffb81c)}.favbtn[aria-pressed=true] svg{stroke:light-dark(#7a4f00,#ffd36b)}.favbtn svg{width:22px;height:22px}
 #raret tr[hidden]{display:none}
+
+/* Dizains D (18.12.2026): "Opcijas" zem viena kopsavilkuma; izvēlētā varianta rāmītis; "Pirmais / Ātrākais / Mazāk ejot"; kopīga laika ass; "Agrāk/Vēlāk" saraksta galos */
+:root{--ring:light-dark(#8a5a00,#ffb81c)}
+.opts{border:1px solid var(--fline);border-radius:10px;background:var(--card)}
+.opts>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 8px 6px 12px;cursor:pointer;border-radius:10px}
+.opts>summary::-webkit-details-marker{display:none}
+#optsum{flex:1 1 auto;font-weight:600;font-variant-numeric:tabular-nums}
+.optlbl{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-weight:600;font-size:15px;white-space:nowrap;padding:6px 8px;border-radius:8px}
+.optlbl svg{width:18px;height:18px}
+.opts[open]>summary{border-bottom:1px solid var(--line);border-radius:10px 10px 0 0}.opts[open] .optlbl{color:var(--ink);background:var(--panel)}
+.optin{display:grid;gap:12px;padding:12px}.optin .seg3{margin-top:0}
+.jc[aria-current=true]{border-color:var(--ring);box-shadow:0 0 0 2px var(--ring) inset}
+.jsort{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.jsort button{min-height:60px;padding:8px 12px;border-radius:12px;border:0;background:var(--panel);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.jsort small{display:block;font-size:13px;font-weight:600;color:var(--mut)}.jsort b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jsort button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.jsort button[aria-pressed=true] small{color:inherit;opacity:.8}
+.elbtn{display:flex;width:100%;justify-content:center;align-items:center;gap:6px;min-height:44px;margin:4px 0;background:none;border:0;border-radius:10px;color:var(--ring);font:inherit;font-weight:600;cursor:pointer}
+.elbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.elbtn:hover{background:var(--panel)}
+.jtk{position:relative;height:18px;margin:2px 17px 0;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}.jtk span{position:absolute;translate:-50% 0;white-space:nowrap}
+.jtk+.res{margin-top:6px}
+.jax{position:relative;display:block;height:6px;border-radius:3px;background:var(--line);margin:10px 0 8px}
+.jax i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--ink)}.jax i.w{background:var(--mut);opacity:.5}
+@media(max-width:480px){.jsort b{font-size:15px}.jsort button{padding:8px 10px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -304,6 +327,7 @@ main:focus,#map:focus{outline:none}
             <div class="locrow"><button type="button" class="linkbtn" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg><span data-t="locBtn">Mana atrašanās vieta</span></button><span id="locnote" class="locnote" aria-live="polite"></span><button type="button" class="btn ghost swap" id="swap" data-ta="swap" title="Apmainīt virzienu" aria-label="Apmainīt virzienu">⇅</button></div></div>
           <div class="ac" id="torow"><label for="to" data-t="lTo">Uz</label><input id="to" spellcheck="false" autocapitalize="off" aria-autocomplete="list" data-tp="phTo" placeholder="Galamērķis" role="combobox" aria-expanded="false" aria-controls="to-l"><ul class="sug" id="to-l" role="listbox" hidden></ul></div>
         </div>
+        <details class="opts" id="opts"><summary><span id="optsum"></span><span class="optlbl"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span data-t="optsBtn">Opcijas</span></span></summary><div class="optin">
         <fieldset class="seg" id="tmode"><legend data-t="modeLegend">Laika izvēle</legend>
           <label><input type="radio" name="tm" value="dep" checked><span data-t="modeDep">Izbraukt pēc</span></label>
           <label><input type="radio" name="tm" value="arr"><span data-t="modeArr">Ierasties līdz</span></label>
@@ -318,15 +342,16 @@ main:focus,#map:focus{outline:none}
           <label><input type="radio" name="via" value="rail"><span data-t="viaRail">Ar vilcienu</span></label>
           <label><input type="radio" name="via" value="bus"><span data-t="viaBus">Bez vilciena</span></label>
         </fieldset>
-        <div id="reachrow" hidden>
-          <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>
-        </div>
         <details class="more" id="xfer"><summary data-t="sumTransfer">Pārsēšanās iestatījumi</summary>
           <div class="two" style="margin-top:8px">
             <div><label for="walk" data-t="lWalk">Kājām starp pieturām</label><select id="walk"><option value="150" data-t="w150">līdz 150 m</option><option value="500" selected data-t="w500">līdz 500 m</option><option value="1000" data-t="w1000">līdz 1 km</option><option value="2000" data-t="w2000">līdz 2 km</option></select></div>
             <div><label for="chg" data-t="lChg">Laiks pārsēšanai</label><select id="chg"><option value="2" data-t="c2">vismaz 2 min</option><option value="5" selected data-t="c5">vismaz 5 min</option><option value="10" data-t="c10">vismaz 10 min</option><option value="20" data-t="c20">vismaz 20 min</option></select></div>
           </div>
         </details>
+        </div></details>
+        <div id="reachrow" hidden>
+          <div><label for="hrs" data-t="lHrs">Brauciena laiks līdz</label><select id="hrs"><option value="1" data-t="h1">1 stundai</option><option value="2" data-t="h2">2 stundām</option><option value="3" selected data-t="h3">3 stundām</option><option value="5" data-t="h5">5 stundām</option><option value="8" data-t="h8">8 stundām</option><option value="14" data-t="h14">14 stundām</option></select></div>
+        </div>
         <button class="btn" id="go" type="submit">Meklēt braucienu</button>
       </form>
       <div id="favs" class="favs" hidden></div>
