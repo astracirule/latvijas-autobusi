@@ -1733,7 +1733,36 @@ const CENTRES = [['Aizkraukle', 'Aizkraukles AO'], ['Alūksne', 'Alūksnes AO'],
   ['Ludza', 'Ludzas AO'], ['Madona', 'Madonas AO'], ['Mārupe', 'Mārupe'], ['Ogre', 'Ogres AO'], ['Olaine', 'Olaines stacija'],
   ['Preiļi', 'Preiļu centrs'], ['Rēzekne', 'Rēzeknes AO'], ['Rīga', 'Rīgas SAO'], ['Salaspils', 'Salaspils'], ['Saldus', 'Saldus AO'],
   ['Saulkrasti', 'Saulkrastu stacija'], ['Sigulda', 'Siguldas AO'], ['Smiltene', 'Smiltenes AO'], ['Talsi', 'Talsu AO'], ['Tukums', 'Tukuma AO'],
-  ['Ulbroka', 'Ulbroka'], ['Valka', 'Valkas AO'], ['Valmiera', 'Valmieras AO'], ['Varakļāni', 'Varakļāni'], ['Ventspils', 'Ventspils AO']];
+  ['Ulbroka', 'Ulbroka'], ['Valka', 'Valkas AO'], ['Valmiera', 'Valmieras AO'], ['Ventspils', 'Ventspils AO']];
+// teritorija (data/novadi.json, VARAM 2026) → tās centrs no CENTRES; valstspilsētas ir pašas savs centrs
+const MUNI_C = { 'Aizkraukles nov.': 'Aizkraukle', 'Alūksnes nov.': 'Alūksne', 'Augšdaugavas nov.': 'Daugavpils', 'Ādažu nov.': 'Ādaži',
+  'Balvu nov.': 'Balvi', 'Bauskas nov.': 'Bauska', 'Cēsu nov.': 'Cēsis', 'Dienvidkurzemes nov.': 'Grobiņa', 'Dobeles nov.': 'Dobele',
+  'Gulbenes nov.': 'Gulbene', 'Jelgavas nov.': 'Jelgava', 'Jēkabpils nov.': 'Jēkabpils', 'Krāslavas nov.': 'Krāslava', 'Kuldīgas nov.': 'Kuldīga',
+  'Ķekavas nov.': 'Ķekava', 'Limbažu nov.': 'Limbaži', 'Līvānu nov.': 'Līvāni', 'Ludzas nov.': 'Ludza', 'Madonas nov.': 'Madona',
+  'Mārupes nov.': 'Mārupe', 'Ogres nov.': 'Ogre', 'Olaines nov.': 'Olaine', 'Preiļu nov.': 'Preiļi', 'Rēzeknes nov.': 'Rēzekne',
+  'Ropažu nov.': 'Ulbroka', 'Salaspils nov.': 'Salaspils', 'Saldus nov.': 'Saldus', 'Saulkrastu nov.': 'Saulkrasti', 'Siguldas nov.': 'Sigulda',
+  'Smiltenes nov.': 'Smiltene', 'Talsu nov.': 'Talsi', 'Tukuma nov.': 'Tukums', 'Valkas nov.': 'Valka', 'Valmieras nov.': 'Valmiera',
+  'Ventspils nov.': 'Ventspils', Rīga: 'Rīga', Daugavpils: 'Daugavpils', Jelgava: 'Jelgava', Jūrmala: 'Jūrmala', Liepāja: 'Liepāja',
+  Rēzekne: 'Rēzekne', Ventspils: 'Ventspils' };
+// robežas: gredzeni [lat0, lon0, Δlat, Δlon, …] 1e-5 grādos (novadi_data.py) → Float64Array ar robežkasti
+let novP = null;
+const novadi = () => novP ||= fetchAsset('data/novadi.json').then(r => r.json()).then(d => d.items.map(it => {
+  const rings = it.r.map(r => { const a = new Float64Array(r.length); let la = 0, lo = 0; for (let i = 0; i < r.length; i += 2) { la += r[i]; lo += r[i + 1]; a[i] = la / 1e5; a[i + 1] = lo / 1e5; } return a; });
+  let b = [90, 180, -90, -180]; for (const a of rings) for (let i = 0; i < a.length; i += 2) b = [Math.min(b[0], a[i]), Math.min(b[1], a[i + 1]), Math.max(b[2], a[i]), Math.max(b[3], a[i + 1])];
+  return { n: it.n, c: MUNI_C[it.n], rings, b };
+})).catch(e => { novP = null; throw e; });
+// pāra-nepāra likums pār visiem teritorijas gredzeniem (ievēro caurumus, piem. valstspilsētu novada vidū)
+function muniOf(T, la, lo) {
+  for (const m of T) {
+    if (la < m.b[0] || la > m.b[2] || lo < m.b[1] || lo > m.b[3]) continue;
+    let inside = false;
+    for (const a of m.rings) for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) {
+      if ((a[i] > la) !== (a[j] > la) && lo < (a[j + 1] - a[i + 1]) * (la - a[i]) / (a[j] - a[i]) + a[i + 1]) inside = !inside;
+    }
+    if (inside) return m;
+  }
+  return null;
+}
 const CA_LV = [['ok', '#2166ac', '#4f8fd6'], ['out', '#f4a582', '#f4a582'], ['back', '#d6604d', '#e0705e'], ['no', '#b2182b', '#ff5a6e']];
 const caCol = k => CA_LV.find(x => x[0] === k)[col.dark ? 2 : 1];
 const CA_IN = 540, CA_OUT = 960, CA_R = 1500;
@@ -1753,20 +1782,21 @@ function centreReach(day, via) {
   }
   return (caCache[key] = cs);
 }
-function centreAccess(svRows, day, mode, toRiga) {
-  const cs = centreReach(day, mode === 'bus' ? 'bus' : ''), INF = E.INF, inC = new Uint8Array(E.nS);
-  for (const c of cs) for (const s of c.st) inC[s] = 1;
-  const riga = cs.find(c => c.name === 'Rīga'), rows = [];
+// T — novadu robežas (novadi()); vieta pieder teritorijai, kurā ir tās pirmā pietura; ārpus Latvijas vietas neskaita
+function centreAccess(svRows, day, mode, toRiga, T) {
+  const cs = centreReach(day, mode === 'bus' ? 'bus' : ''), INF = E.INF, byName = new Map(cs.map(c => [c.name, c]));
+  const riga = byName.get('Rīga'), rows = [];
   if (toRiga && !riga) return rows;
   for (const r of svRows) {
-    const ss = N.places[r.p].s;
-    if (toRiga ? ss.some(s => riga.st.includes(s)) : ss.some(s => inC[s])) continue; // vieta pašā centrā
-    let c = riga;
-    if (!toRiga) { let bd = Infinity; for (const x of cs) { const d = E.dist(ss[0], x.s0); if (d < bd) { bd = d; c = x; } } }
+    const ss = N.places[r.p].s, m = muniOf(T, E.lat[ss[0]], E.lon[ss[0]]);
+    if (!m) continue;
+    const c = toRiga ? riga : byName.get(m.c);
+    if (!c) continue;
+    if (ss.some(s => c.st.includes(s))) continue; // vieta pašā centrā
     let o = -INF, h = INF;
     for (const s of ss) { if (c.out[s] > o) o = c.out[s]; if (c.back[s] < h) h = c.back[s]; }
     const okO = o >= 0, okH = h <= 1440;
-    rows.push({ p: r.p, s: r.s, c: c.name, o: okO ? o : null, h: okH ? h : null, k: okO && okH ? 'ok' : okO ? 'out' : okH ? 'back' : 'no' });
+    rows.push({ p: r.p, s: r.s, c: c.name, m: m.n, o: okO ? o : null, h: okH ? h : null, k: okO && okH ? 'ok' : okO ? 'out' : okH ? 'back' : 'no' });
   }
   return rows;
 }
@@ -1781,7 +1811,7 @@ function caCard(svc, mode) {
       <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thCentre')}</th><th class="n">${t('thLeave')}</th><th class="n">${t('thHome')}</th></tr></thead><tbody id="cabody"></tbody></table></div>
       <p class="meta" id="cacnt"></p></details>
     <details class="more" id="cabyc"><summary>${t('caByC')}</summary><p class="meta">${t('caByCNote')}</p>
-      <div class="tscroll"><table class="stack"><thead><tr><th>${t('thCentre')}</th><th class="n">${t('thPlaces')}</th><th class="n">${t('thBad')}</th></tr></thead><tbody id="cacbody"></tbody></table></div></details></div>`;
+      <div class="tscroll"><table class="stack"><thead><tr><th>${t('thMuni')}</th><th class="n">${t('thPlaces')}</th><th class="n">${t('thBad')}</th></tr></thead><tbody id="cacbody"></tbody></table></div></details></div>`;
   const wire = () => {
     const card = $('#cacard');
     let rows = [], redraw = null;
@@ -1796,9 +1826,11 @@ function caCard(svc, mode) {
       $('#cabody').innerHTML = show.map(r => `<tr><td data-l="${L[0]}">${esc(places[r.p].n)}${places[r.p].h ? `<br><small class="meta">${esc(places[r.p].h)}</small>` : ''}</td><td data-l="${L[1]}">${esc(r.c)}</td><td class="n" data-l="${L[2]}">${r.o != null ? hm(r.o) : '–'}</td><td class="n" data-l="${L[3]}">${r.h != null ? hm(r.h) : '–'}</td></tr>`).join('') || `<tr><td colspan="4">${t('svNone')}</td></tr>`;
       $('#cacnt').textContent = list.length > show.length ? t('svMore', num(show.length), num(list.length)) : '';
     };
-    const run = toRiga => {
+    const run = async toRiga => {
+      let T;
+      try { T = await novadi(); } catch { if (card.isConnected) $('#catitle').textContent = t('caNoBounds'); return; }
       if (!card.isConnected) return;
-      rows = centreAccess(svc.rows, svc.day, mode, toRiga);
+      rows = centreAccess(svc.rows, svc.day, mode, toRiga, T);
       const n = rows.length, by = Object.fromEntries(CA_LV.map(([k]) => [k, rows.filter(r => r.k === k).length])), bad = n - by.ok;
       const mx = Math.max(...Object.values(by), 1);
       $('#catitle').textContent = t('caTitle', num(bad), n ? Math.round(bad / n * 100) : 0, toRiga);
@@ -1809,10 +1841,10 @@ function caCard(svc, mode) {
       $('#cabyc').hidden = toRiga;
       if (!toRiga) {
         const g = {};
-        for (const r of rows) { const x = g[r.c] || (g[r.c] = { n: 0, bad: 0 }); x.n++; if (r.k !== 'ok') x.bad++; }
-        const L = [t('thCentre'), t('thPlaces'), t('thBad')].map(esc);
+        for (const r of rows) { const x = g[r.m] || (g[r.m] = { n: 0, bad: 0, c: r.c }); x.n++; if (r.k !== 'ok') x.bad++; }
+        const L = [t('thMuni'), t('thPlaces'), t('thBad')].map(esc);
         $('#cacbody').innerHTML = Object.entries(g).sort((a, b) => b[1].bad / b[1].n - a[1].bad / a[1].n || b[1].bad - a[1].bad)
-          .map(([c, x]) => `<tr><td data-l="${L[0]}">${esc(c)}</td><td class="n" data-l="${L[1]}">${num(x.n)}</td><td class="n" data-l="${L[2]}">${num(x.bad)} · ${pc(x.bad, x.n)}</td></tr>`).join('');
+          .map(([m, x]) => `<tr><td data-l="${L[0]}">${esc(m)}${m !== x.c ? ` <small class="meta">(${esc(x.c)})</small>` : ''}</td><td class="n" data-l="${L[1]}">${num(x.n)}</td><td class="n" data-l="${L[2]}">${num(x.bad)} · ${pc(x.bad, x.n)}</td></tr>`).join('');
       }
       if (redraw) { mapRows.length = 0; mapRows.push(...rows); redraw(); }
       else { mapRows.push(...rows); redraw = placeMap(map, mapRows, x => x.k, ['ok', 'back', 'out', 'no'], caCol, k => k === 'ok' ? 1.6 : 2.2, tip); }
