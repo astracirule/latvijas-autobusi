@@ -1665,21 +1665,27 @@ function serviceLevels(mode) {
   }
   return { rows, day: D[0] };
 }
-// Vietu punktu karte statistikā: rows[{p, s: pietura, ...}], order — atslēgas zīmēšanas secībā (pēdējās virspusē)
-function placeMap(c, rows, key, order, colOf, rOf, tipOf) {
+// Vietu punktu karte statistikā: rows[{p, s: pietura, ...}], order — atslēgas zīmēšanas secībā (pēdējās virspusē);
+// under(g, X, Y) — neobligāts slānis zem punktiem (novadu robežas)
+// statistikas kartes: visa Latvija (pēc novadu robežām 443 × 267 km, centrs x 30,5, y 2,2) ar 8 px atstarpi
+const fitLV = (w, h) => { const sc = Math.min((w - 16) / 443, (h - 16) / 267); return { X: x => w / 2 + (x - 30.5) * sc, Y: y => h / 2 + (y - 2.2) * sc }; };
+let placeDraws = []; // statistikas punktu kartes — pārzīmē, mainot tēmu
+function placeMap(c, rows, key, order, colOf, rOf, tipOf, under) {
   const g = c.getContext('2d'), tip = c.parentElement.querySelector('.ctip');
   let pts = [];
   const draw = () => {
     const d = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    const sc = Math.min((w - 20) / 430, (h - 20) / 220), X = x => w / 2 + (x - 10) * sc, Y = y => h / 2 + y * sc;
+    const { X, Y } = fitLV(w, h);
     pts = [];
+    if (under) under(g, X, Y);
     for (const k of order) {
       g.fillStyle = colOf(k); const r = rOf(k);
       for (const x of rows) if (key(x) === k) { const px_ = X(SX[x.s]), py_ = Y(SY[x.s]); g.beginPath(); g.arc(px_, py_, r, 0, 7); g.fill(); pts.push([px_, py_, x]); }
     }
   };
   new ResizeObserver(draw).observe(c);
+  placeDraws = placeDraws.filter(x => x.c.isConnected); placeDraws.push({ c, draw });
   c.addEventListener('pointermove', e => {
     const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     let b = null, bd = 64;
@@ -1763,6 +1769,15 @@ function muniOf(T, la, lo) {
   }
   return null;
 }
+// novadu robežas kā plāna līnija zem punktiem; kopīgās robežas vienā ceļā, tāpēc caurspīdīgums nesummējas
+const bounds = T => {
+  const P = T.flatMap(m => m.rings.map(a => Float32Array.from(a, (v, i) => i & 1 ? (v - 24.1) * KX : -(v - 56.9) * KY)));
+  return (g, X, Y) => {
+    g.save(); g.strokeStyle = col.mut; g.globalAlpha = col.dark ? 0.7 : 0.5; g.lineWidth = col.dark ? 0.9 : 0.75; g.lineJoin = 'round'; g.beginPath();
+    for (const a of P) { g.moveTo(X(a[1]), Y(a[0])); for (let i = 2; i < a.length; i += 2) g.lineTo(X(a[i + 1]), Y(a[i])); g.closePath(); }
+    g.stroke(); g.restore();
+  };
+};
 const CA_LV = [['ok', '#2166ac', '#4f8fd6'], ['out', '#f4a582', '#f4a582'], ['back', '#d6604d', '#e0705e'], ['no', '#b2182b', '#ff5a6e']];
 const caCol = k => CA_LV.find(x => x[0] === k)[col.dark ? 2 : 1];
 const CA_IN = 540, CA_OUT = 960, CA_R = 1500;
@@ -1847,7 +1862,7 @@ function caCard(svc, mode) {
           .map(([m, x]) => `<tr><td data-l="${L[0]}">${esc(m)}${m !== x.c ? ` <small class="meta">(${esc(x.c)})</small>` : ''}</td><td class="n" data-l="${L[1]}">${num(x.n)}</td><td class="n" data-l="${L[2]}">${num(x.bad)} · ${pc(x.bad, x.n)}</td></tr>`).join('');
       }
       if (redraw) { mapRows.length = 0; mapRows.push(...rows); redraw(); }
-      else { mapRows.push(...rows); redraw = placeMap(map, mapRows, x => x.k, ['ok', 'back', 'out', 'no'], caCol, k => k === 'ok' ? 1.6 : 2.2, tip); }
+      else { mapRows.push(...rows); redraw = placeMap(map, mapRows, x => x.k, ['ok', 'back', 'out', 'no'], caCol, k => k === 'ok' ? 1.6 : 2.2, tip, bounds(T)); }
     };
     const mapRows = [];
     $('#calv').onchange = fill; $('#caq').oninput = fill;
@@ -1866,7 +1881,7 @@ function densityMap(c, mode) {
   const draw = () => {
     const d = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
     c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    const sc = Math.min((w - 20) / 430, (h - 20) / 220), X = x => w / 2 + (x - 10) * sc, Y = y => h / 2 + y * sc;
+    const { X, Y } = fitLV(w, h);
     const ramp = col.dark ? ['#1757ac', '#2370cd', '#338ced', '#84b9f3', '#cce3fd'] : ['#9dc8f7', '#6aabf1', '#338ced', '#1b64be', '#0e3d7e'];
     g.fillStyle = col.dot;
     // citā transporta pieturas — blāvi, lai redzama Latvijas aprises; šī transporta pieturas bez reisiem tajā nedēļā — pelēki
@@ -2109,7 +2124,7 @@ async function init() {
   loadRoad(); loadTraffic(); setInterval(() => { if (!document.hidden) { loadRoad(); loadTraffic(); } }, 5 * 60e3);
   setInterval(() => { if (!document.hidden) renderFresh(); }, 60e3); // "pirms N min" ik minūti
   window.addEventListener('hashchange', route); window.addEventListener('popstate', route);
-  const reTheme = () => { readCol(); drawMap(); if (densDraw) densDraw(); };
+  const reTheme = () => { readCol(); drawMap(); if (densDraw) densDraw(); placeDraws.forEach(x => x.c.isConnected && x.draw()); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reTheme);
   new MutationObserver(reTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   // autobusu vietas pēc saraksta: atjauno ik pēc 5 s, kamēr lapa redzama
