@@ -22,6 +22,8 @@ const riga = new Map(S.centreAccess(sv.rows, sv.day, 'all', true, T).map(r => [r
 const svBy = new Map(sv.rows.map(r => [r.p, r]));
 const centres = new Set(S.centreReach(sv.day, '').map(c => c.name));
 
+// meklēšanai: bez garumzīmēm un mazajiem burtiem, kā app.js norm()
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const hm = m => (m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
 const q = v => (v == null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
 const dayIso = d => new Date(utc(N.start) + d * 864e5).toISOString().slice(0, 10);
@@ -36,10 +38,10 @@ const vietas = N.places.map((pl, p) => {
   return [ids[p], pl.n, pl.h || '', m ? atvk.get(m.n) : null, +E.lat[s0].toFixed(5), +E.lon[s0].toFixed(5), pl.s.length,
     r ? r.wd : 0, r ? r.sa : 0, r ? r.su : 0, r ? hm(r.first) : null, r ? hm(r.last) : null, r ? r.lv : null,
     m ? m.c : null, a ? a.k : inNear ? 'centrs' : null, a ? hm(a.o) : null, a ? hm(a.h) : null,
-    b ? b.k : inRiga ? 'centrs' : null, b ? hm(b.o) : null, b ? hm(b.h) : null, 1];
+    b ? b.k : inRiga ? 'centrs' : null, b ? hm(b.o) : null, b ? hm(b.h) : null, 1, norm(pl.n)];
 });
 const VC = ['id', 'nosaukums', 'piebilde', 'novads_atvk', 'lat', 'lon', 'pieturas', 'reisi_darbdiena', 'reisi_sestdiena', 'reisi_svetdiena',
-  'pirmais', 'pedejais', 'limenis', 'centrs', 'centrs_rezultats', 'centrs_izbraukt', 'centrs_majas', 'riga_rezultats', 'riga_izbraukt', 'riga_majas', 'aktiva'];
+  'pirmais', 'pedejais', 'limenis', 'centrs', 'centrs_rezultats', 'centrs_izbraukt', 'centrs_majas', 'riga_rezultats', 'riga_izbraukt', 'riga_majas', 'aktiva', 'meklesana'];
 
 const out = ['-- ģenerēts ar db_data.js; neveidot ar roku'];
 const upsert = (table, cols, key, rows, per = 200) => {

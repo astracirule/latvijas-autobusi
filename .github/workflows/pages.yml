@@ -28,8 +28,13 @@ jobs:
         env:
           TZ: Europe/Riga
         run: python build_data.py --download
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"  # node:sqlite testiem
       - name: Sagatavot datubāzes datus (novadi, vietas; tie paši aprēķini kā lapā)
         run: node db_data.js
+      - name: API testi (D1 vietā SQLite ar tiem pašiem datiem); ja neiziet, nepublicē
+        run: node --test tests/*.test.mjs
       - name: Sagatavot lapu (faili ar versijām nosaukumos, _headers)
         run: python build_site.py
       # D1: vispirms jaunās tabulas (migrations/), tad novadi un vietas (UPSERT — ziņojumi paliek), pēc tam lapa un Worker
