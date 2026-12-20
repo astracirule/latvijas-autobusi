@@ -1526,8 +1526,9 @@ function setupMap() {
 // ---------- skati ----------
 function show(v) {
   curView = v;
-  document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  $('#appview').hidden = v === 'stats'; $('#statsview').hidden = v !== 'stats';
+  document.querySelectorAll('nav a').forEach(a => a.dataset.v === (v === 'place' ? 'places' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const pg = v === 'places' || v === 'place';
+  $('#appview').hidden = v === 'stats' || pg; $('#statsview').hidden = v !== 'stats'; $('#placeview').hidden = !pg;
   const lv = v === 'live';
   $('#torow').hidden = $('#swap').hidden = v === 'reach' || lv; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = $('#tvia').hidden = v === 'reach' || lv;
   $('#dtrow').hidden = $('#xfer').hidden = $('#go').hidden = $('#dtnote').hidden = $('#opts').hidden = lv; optSum();
@@ -1536,6 +1537,7 @@ function show(v) {
   $('#go').textContent = t(v === 'reach' ? 'goReach' : 'goPlan');
   $('#pop').hidden = true; renderFavs();
   if (v === 'stats') { renderStats(); return; }
+  if (v === 'places' || v === 'place') { renderPlaces(v === 'place' ? pv.id : null); return; }
   if (v === 'live') runLive(); else if (v === 'reach') runReach(); else if (lastPlan) renderPlan(); else runPlan();
 }
 // pāreja uz plānotāju no citas sadaļas: adresi maina bez hashchange (tas pārzīmētu rezultātus un pazaudētu fokusu)
@@ -1544,7 +1546,13 @@ function goPlan(top) {
   if (!reveal()) { if (top) window.scrollTo(0, 0); focusOut(); }
 }
 // force: pārzīmēt arī to pašu sadaļu (valodas maiņa, starts); citādi popstate+hashchange nepārzīmē divreiz
-function route(force) { const h = location.hash.slice(1), v = h === 'statistika' ? 'stats' : h === 'sasniedzams' ? 'reach' : h === 'tagad' ? 'live' : 'plan'; if (force === true || v !== curView) show(v); }
+function route(force) {
+  const h = location.hash.slice(1), v = h === 'statistika' ? 'stats' : h === 'sasniedzams' ? 'reach' : h === 'tagad' ? 'live' : h === 'vietas' ? 'places' : h.startsWith('vieta/') ? 'place' : 'plan';
+  if (v === 'place') { let id = h.slice(6); try { id = decodeURIComponent(id); } catch { /* nederīgs kods — serveris atbildēs, ka nav atrasts */ } if (force === true || id !== pv.id || curView !== 'place') { pv.id = id; pv.focus = true; window.scrollTo(0, 0); show(v); } return; }
+  if (force === true || v !== curView) { show(v); if (v === 'places') focusPv('#pvh0'); }
+}
+// pēc pārejas uz vietu sarakstu: fokuss virsrakstā (ekrāna lasītājam), lapa augšā; vienai vietai — renderPlace pēc ielādes
+function focusPv(sel) { window.scrollTo(0, 0); const h = $(sel); if (h && !h.closest('[hidden]')) h.focus({ preventScroll: true }); }
 
 // ---------- statistika ----------
 let statsDone = false, statsMode = 'all'; // statistikas lapā: visi / autobusi (bus) / vilcieni (rail)
@@ -1935,9 +1943,141 @@ function setLang(l) {
   if (!N) return;
   relabel(); setPlace('from', sel.from); setPlace('to', sel.to); renderLoc(); dtNote();
   renderFresh();
-  statsDone = false; densDraw = null; $('#statsview').innerHTML = '';
+  statsDone = false; densDraw = null; $('#statsview').innerHTML = ''; $('#placeview').innerHTML = '';
   route(true);
 }
+// ---------- vietas no datubāzes (/api → D1): saraksts ar meklēšanu, viena vieta, ziņojumu forma ----------
+// Tie paši dati, ko nolasa MCP serveris; ziņojumus pārbauda serveris (api.js), lapa tikai parāda tā paziņojumus.
+const api = async (p, init) => {
+  const r = await fetch('/api/' + p, init);
+  let b = null;
+  try { b = await r.json(); } catch { /* ne-JSON atbilde (piem. tīkla kļūda starpniekserverī) */ }
+  return { ok: r.ok, status: r.status, b };
+};
+const apiMsg = b => (b && (lang === 'en' ? b.error : b.kluda)) || t('pvErr');
+const Z_TIPI = ['saraksts', 'pietura', 'pieejamiba', 'drosiba', 'cits'], Z_MAX = 500;
+const pv = { q: '', novads: '', limenis: '', centrs: '', kartot: 'nosaukums', lapa: 1, rows: [], kopa: 0, req: 0, id: null };
+let pvNov = null;
+const lvDot = k => k ? `<i class="svdot" style="background:${svCol(k)}"></i>` : '';
+const zWhen = s => new Date(s).toLocaleString(t('locale'), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Riga' });
+function renderPlaces(id) {
+  const v = $('#placeview');
+  if (!v.querySelector('#pvlistv')) {
+    v.innerHTML = `<div id="pvlistv"><section><h2 id="pvh0" tabindex="-1">${t('pvTitle')}</h2><p class="lead">${t('pvLead')}</p></section>
+      <form class="panel f pvf" id="pvform" role="search" novalidate>
+        <div class="pvq"><label for="pvq">${t('pvFind')}</label><input id="pvq" type="search" spellcheck="false" autocomplete="off" placeholder="${esc(t('pvFindPh'))}"></div>
+        <div><label for="pvnov">${t('thMuni')}</label><select id="pvnov"><option value="">${t('pvAll')}</option></select></div>
+        <div><label for="pvlv">${t('pvLevel')}</label><select id="pvlv"><option value="">${t('pvAll')}</option>${SV_LV.map(([k]) => `<option value="${k}">${t('svL')[k]}</option>`).join('')}</select></div>
+        <div><label for="pvca">${t('pvCentre')}</label><select id="pvca"><option value="">${t('pvAll')}</option>${['ok', 'out', 'back', 'no'].map(k => `<option value="${k}">${t('caL')[k]}</option>`).join('')}<option value="centrs">${t('pvInCentre')}</option></select></div>
+        <div><label for="pvsort">${t('pvSort')}</label><select id="pvsort">${['nosaukums', 'reisi_daudz', 'reisi_maz'].map(k => `<option value="${k}">${t('pvSortO')[k]}</option>`).join('')}</select></div>
+      </form>
+      <p class="msg pvcnt" id="pvcnt" role="status" aria-live="polite"></p>
+      <ul class="pll" id="pvlist"></ul>
+      <p class="pvmore"><button type="button" class="btn ghost" id="pvmore" hidden>${t('pvMore')}</button></p></div>
+      <div id="pvone" hidden></div>`;
+    const f = { pvq: 'q', pvnov: 'novads', pvlv: 'limenis', pvca: 'centrs', pvsort: 'kartot' };
+    for (const [el, k] of Object.entries(f)) $('#' + el).value = pv[k];
+    let tmr = 0;
+    $('#pvq').addEventListener('input', e => { clearTimeout(tmr); tmr = setTimeout(() => { pv.q = e.target.value.trim(); loadPlaces(true); }, 250); });
+    for (const el of ['pvnov', 'pvlv', 'pvca', 'pvsort']) $('#' + el).addEventListener('change', e => { pv[f[el]] = e.target.value; loadPlaces(true); });
+    $('#pvform').addEventListener('submit', e => { e.preventDefault(); clearTimeout(tmr); pv.q = $('#pvq').value.trim(); loadPlaces(true); });
+    $('#pvmore').onclick = () => { pv.lapa++; loadPlaces(false); };
+    (pvNov ||= api('novadi').then(r => r.ok ? r.b.novadi : Promise.reject(r))).then(list => {
+      const s = $('#pvnov');
+      if (!s) return;
+      s.insertAdjacentHTML('beforeend', list.map(n => `<option value="${n.atvk}">${esc(n.nosaukums)}</option>`).join(''));
+      s.value = pv.novads;
+    }, () => { pvNov = null; });
+    pv.rows = [];
+  }
+  $('#pvlistv').hidden = !!id; $('#pvone').hidden = !id;
+  if (id) return renderPlace(id);
+  if (!pv.rows.length) loadPlaces(true);
+}
+async function loadPlaces(reset) {
+  if (reset) { pv.lapa = 1; pv.rows = []; }
+  const my = ++pv.req, qs = new URLSearchParams(), cnt = $('#pvcnt');
+  for (const k of ['q', 'novads', 'limenis', 'centrs']) if (pv[k]) qs.set(k, pv[k]);
+  if (pv.kartot !== 'nosaukums') qs.set('kartot', pv.kartot);
+  if (pv.lapa > 1) qs.set('lapa', pv.lapa);
+  cnt.textContent = t('pvLoading'); cnt.classList.remove('err');
+  let r;
+  try { r = await api('vietas?' + qs); } catch { r = { ok: false }; }
+  if (my !== pv.req || !cnt.isConnected) return;
+  if (!r.ok) {
+    if (reset) $('#pvlist').innerHTML = '';
+    cnt.classList.add('err');
+    cnt.innerHTML = `${esc(apiMsg(r.b))} <button type="button" class="linkbtn" id="pvretry">${t('pvRetry')}</button>`;
+    $('#pvretry').onclick = () => loadPlaces(reset);
+    return;
+  }
+  pv.kopa = r.b.kopa; pv.rows.push(...r.b.vietas);
+  cnt.textContent = pv.kopa ? t('pvCount', num(pv.kopa), num(pv.rows.length)) : t('pvNone');
+  const html = r.b.vietas.map(v => `<li><a class="plr" href="#vieta/${encodeURIComponent(v.id)}"><span class="pln"><b>${esc(v.nosaukums)}</b><small class="meta">${esc([v.piebilde, v.novads].filter(Boolean).join(' · '))}</small></span>` +
+    `<span class="plv"><span>${lvDot(v.limenis)}${t('pvDeps', num(v.reisi_darbdiena), v.reisi_darbdiena)}</span>${v.zinojumi ? `<small class="meta">${t('pvReports', v.zinojumi)}</small>` : ''}</span></a></li>`).join('');
+  if (reset) $('#pvlist').innerHTML = html; else $('#pvlist').insertAdjacentHTML('beforeend', html);
+  $('#pvmore').hidden = pv.rows.length >= pv.kopa;
+}
+async function renderPlace(id) {
+  pv.id = id;
+  const one = $('#pvone');
+  one.innerHTML = `<p class="msg">${t('pvLoading')}</p>`;
+  let r;
+  try { r = await api('vietas/' + encodeURIComponent(id)); } catch { r = { ok: false }; }
+  if (curView !== 'place' || pv.id !== id) return;
+  const back = `<p class="pvback"><a href="#vietas" class="linkbtn">← ${t('pvBack')}</a></p>`;
+  if (!r.ok) { pv.focus = false; one.innerHTML = `${back}<p class="msg err" role="alert">${esc(apiMsg(r.b))}</p>`; return; }
+  const v = r.b.vieta, z = r.b.zinojumi;
+  const ca = (k, c, o, h) => k == null ? t('pvNA') : k === 'centrs' ? t('pvIsCentre', esc(c)) :
+    `${t('caL')[k]}<small class="meta">${esc(c)}: ${o ? t('caLeave', o) : t('caNoLeave')} · ${h ? t('caHome', h) : t('caNoHome')}</small>`;
+  const row = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
+  const pl = places.find(p => p.n === v.nosaukums && (p.h || '') === v.piebilde) || places.find(p => p.n === v.nosaukums);
+  one.innerHTML = `${back}<section><h2 id="pvh" tabindex="-1">${esc(v.nosaukums)}</h2><p class="lead">${esc([v.piebilde, v.novads || t('pvAbroad')].filter(Boolean).join(' · '))}</p></section>
+    <div class="pvgrid">
+      <div class="card"><h3>${t('pvFacts')}</h3><dl class="kv">
+        ${row(t('thWd'), v.limenis ? lvDot(v.limenis) + num(v.reisi_darbdiena) : `${num(v.reisi_darbdiena)}<small class="meta">${t('pvOnlyArr')}</small>`)}${row(t('thSa'), num(v.reisi_sestdiena))}${row(t('thSu'), num(v.reisi_svetdiena))}
+        ${row(t('pvSpan'), v.pirmais ? `<span class="nw">${v.pirmais}–${v.pedejais}</span>` : '–')}
+        ${row(t('pvToCentre'), ca(v.centrs_rezultats, v.centrs, v.centrs_izbraukt, v.centrs_majas))}
+        ${row(t('pvToRiga'), ca(v.riga_rezultats, 'Rīga', v.riga_izbraukt, v.riga_majas))}
+      </dl><p class="meta pvnote">${t('pvFactsNote')}</p>
+      ${pl ? `<button type="button" class="btn" id="pvplan">${t('pvPlan')}</button>` : ''}</div>
+      <div class="card"><h3 id="zh">${t('zTitle')}</h3><ul class="zl" id="zlist" aria-labelledby="zh"></ul>
+        <form class="f zf" id="zform" novalidate aria-labelledby="znew"><h4 id="znew">${t('zNew')}</h4>
+          <div><label for="ztips">${t('zType')}</label><select id="ztips"><option value="">${t('zChoose')}</option>${Z_TIPI.map(k => `<option value="${k}">${t('zT')[k]}</option>`).join('')}</select></div>
+          <div><label for="zteksts">${t('zText')}</label><textarea id="zteksts" rows="4"></textarea><p class="meta zcnt" id="zcnt" aria-live="polite"></p></div>
+          <input type="checkbox" id="zbot" class="fbhp" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="meta zinfo">${t('zNote')}</p>
+          <p class="fbst" id="zst" role="status" aria-live="polite"></p>
+          <div><button type="submit" class="btn" id="zsend">${t('zSend')}</button></div>
+        </form></div>
+    </div>`;
+  const drawZ = () => { $('#zlist').innerHTML = z.length ? z.map(x => `<li><b>${t('zT')[x.tips] || esc(x.tips)}</b> <small class="meta">${zWhen(x.izveidots)}</small><p>${esc(x.teksts)}</p></li>`).join('') : `<li class="meta">${t('zNone')}</li>`; };
+  const txt = $('#zteksts'), cntEl = $('#zcnt'), st = $('#zst');
+  const upd = () => { const n = txt.value.trim().length; cntEl.textContent = t('zCount', n, Z_MAX); cntEl.classList.toggle('err', n > Z_MAX); };
+  drawZ(); upd(); txt.addEventListener('input', upd);
+  if (pv.focus) { pv.focus = false; $('#pvh').focus({ preventScroll: true }); }
+  if (pl) $('#pvplan').onclick = () => { setPlace('from', pl); goPlan(true); };
+  $('#zform').onsubmit = async e => {
+    e.preventDefault();
+    fieldErr('ztips'); fieldErr('zteksts'); st.classList.remove('err');
+    const btn = $('#zsend'); btn.disabled = true; st.textContent = t('zSending');
+    let res;
+    try {
+      res = await api('zinojumi', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vieta_id: v.id, tips: $('#ztips').value, teksts: txt.value, botcheck: $('#zbot').checked }) });
+    } catch { res = { ok: false }; }
+    btn.disabled = false;
+    if (res.ok) { z.unshift(res.b.zinojums); drawZ(); $('#zform').reset(); upd(); st.textContent = t('zOk'); return; }
+    st.classList.add('err');
+    if (res.b?.kludas) {
+      const other = [];
+      for (const k of res.b.kludas) { const fid = { tips: 'ztips', teksts: 'zteksts' }[k.lauks], m = lang === 'en' ? k.error : k.kluda; if (fid) fieldErr(fid, m); else other.push(m); }
+      st.textContent = other.join(' ') || t('zFix');
+      $('#zform [aria-invalid=true]')?.focus();
+    } else st.textContent = apiMsg(res.b);
+  };
+}
+
 // ---------- ieteikumu forma (Web3Forms nosūta ziņu uz lapas veidotājas e-pastu; atslēga ir publiska, e-pasts lapā neparādās) ----------
 const FEEDBACK_KEY = '5b3ea844-557d-47ea-ab41-5759baae8db3';
 const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);

@@ -9,3 +9,4 @@ decisions.jsonl
 CLAUDE.md
 atskaite.html
 data/db_seed.sql
+data/dev.sqlite
