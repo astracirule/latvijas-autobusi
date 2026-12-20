@@ -8,7 +8,10 @@
      GET  /api/vietas?q=&novads=&limenis=&centrs=&kartot=&lapa=   vietu saraksts (50 lapā)
      GET  /api/vietas/:id          viena vieta ar novadu un ziņojumiem
      POST /api/zinojumi            jauns ziņojums { vieta_id, tips, teksts } — dati pārbaudīti šeit, ne tikai pārlūkā
+     POST /mcp                     MCP serveris Claude (mcp.js), tikai lasa
 */
+
+import { handleMcp } from './mcp.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -127,6 +130,7 @@ async function jaunsZinojums(env, request) {
 
 export async function handle(request, env) {
   const url = new URL(request.url), path = url.pathname, m = request.method;
+  if (path === '/mcp' || path === '/mcp/') return handleMcp(request, env);
   if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
   try {
     if (path === '/api/meta' && m === 'GET') return await meta(env);
