@@ -174,7 +174,8 @@ Galvenais zars ir aizsargāts: izmaiņas nonāk tajā tikai caur pull request.
 
 **Slepenās vērtības** glabājas tikai GitHub Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` un
 transportdata.gov.lv atslēgas `NPP_ROAD_KEY`, `NPP_TRAFFIC_KEY`, `NPP_SITES_KEY`. Kodā un vēsturē to nav.
-D1 `database_id` failā `wrangler.toml` nav slepens: piekļuvi datubāzei dod tikai API tokens.
+D1 `database_id` failā `wrangler.toml` nav slepens: piekļuvi datubāzei dod tikai API tokens. Vienīgā atslēga kodā ir Web3Forms
+`access_key` (sk. 6. daļu).
 
 ## 6. Drošība
 
@@ -184,6 +185,13 @@ D1 `database_id` failā `wrangler.toml` nav slepens: piekļuvi datubāzei dod ti
   `security.txt` atrodas `/.well-known/`.
 - Python kodu pēc katras izmaiņas pārbauda Bandit (`bandit.yml`, pull request un `main`).
 - Ziņojumu tekstu lapa rāda kā tekstu (aizsargāts pret HTML), un serveris noraida saites un HTML jau saglabājot.
+- **Web3Forms `access_key` failā `app.js` ir apzināti atstāts kodā.** Lapas apakšā ir forma „Ieteikt uzlabojumu”, kas
+  sūta ieteikumu uz lapas veidotājas e-pastu caur Web3Forms. Šī pakalpojuma atslēga ir paredzēta pārlūka kodam: tā
+  ļauj tikai nosūtīt formu uz kontā jau iestatīto adresi. Ar to nevar nolasīt ziņojumus, mainīt kontu vai piekļūt
+  citiem datiem, tāpēc tā nav slepena tādā nozīmē kā API tokens. Pārcelšana uz Worker slepeno mainīgo neko neaizsargātu:
+  Worker tik un tā pieņemtu formu no jebkura apmeklētāja. Ļaunprātīgas izmantošanas risks ir surogātpasts. Pret to
+  ir slēpts lauks robotiem, un, ja surogātpasts sāks nākt, atslēgu var atsaukt un nomainīt Web3Forms panelī. Lēmums
+  pierakstīts projekta lēmumu žurnālā (2026-12-20, „Web3Forms access_key paliek app.js”).
 
 ## 7. Ierobežojumi
 
