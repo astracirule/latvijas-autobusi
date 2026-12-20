@@ -1633,38 +1633,10 @@ function modeWk(mode) {
 // Nakts reisi pēc 24:00 pieskaitīti nākamajai dienai. Līmeņi pēc darbdienas atiešanām.
 const SV_LV = [['h', 30, '#2166ac', '#4f8fd6'], ['m', 10, '#67a9cf', '#7fb8de'], ['l', 3, '#f4a582', '#f4a582'], ['v', 1, '#d6604d', '#e0705e'], ['n', 0, '#b2182b', '#ff5a6e']];
 const svCol = k => SV_LV.find(x => x[0] === k)[col.dark ? 3 : 2];
-function serviceLevels(mode) {
-  const w0 = Math.round((new Date(ST.week + 'T00:00:00') - START) / 864e5), D = [w0 + 2, w0 + 5, w0 + 6];
-  const nP = N.places.length, cnt = [new Int32Array(nP), new Int32Array(nP), new Int32Array(nP)];
-  const seen = new Int32Array(nP).fill(-1), served = new Uint8Array(nP), pStop = new Int32Array(nP).fill(-1), times = new Map();
-  E.trips.forEach((T, ti) => {
-    if (mode !== 'all' && (N.routes[T.r][3] === 2) !== (mode === 'rail')) return;
-    const M = E.masks[T.m], n = T.s.length;
-    for (let k = 0; k < n - 1; k++) { const p = E.placeOf[T.s[k]]; served[p] = 1; if (pStop[p] < 0) pStop[p] = T.s[k]; }
-    D.forEach((d, di) => {
-      for (const sh of [0, 1]) { // sh=1: iepriekšējās dienas reiss, kas no vietas atiet pēc pusnakts
-        if (!M[d - sh]) continue;
-        for (let k = 0; k < n - 1; k++) {
-          const tm = T.dep[k] - sh * 1440;
-          if (tm < 0 || tm >= 1440) continue;
-          const p = E.placeOf[T.s[k]], key = (ti * 3 + di) * 2 + sh;
-          if (seen[p] === key) continue;
-          seen[p] = key; cnt[di][p]++;
-          if (!di) (times.get(p) || times.set(p, []).get(p)).push(tm);
-        }
-      }
-    });
-  });
-  const rows = [];
-  for (let p = 0; p < nP; p++) {
-    if (!served[p]) continue;
-    const wd = cnt[0][p], tt = (times.get(p) || []).sort((a, b) => a - b);
-    let gap = 0;
-    for (let i = 1; i < tt.length; i++) gap = Math.max(gap, tt[i] - tt[i - 1]);
-    rows.push({ p, s: pStop[p], wd, sa: cnt[1][p], su: cnt[2][p], first: tt[0], last: tt[tt.length - 1], gap: tt.length > 1 ? gap : null, lv: SV_LV.find(x => wd >= x[1])[0] });
-  }
-  return { rows, day: D[0] };
-}
+// statistikas aprēķini no stats_core.js — tie paši, ar kuriem db_data.js aizpilda datubāzi (lapa un MCP rāda vienādus skaitļus)
+let SC = null;
+const stats = () => SC ||= makeStats(N, E, Math.round((new Date(ST.week + 'T00:00:00') - START) / 864e5));
+const serviceLevels = mode => stats().serviceLevels(mode);
 // Vietu punktu karte statistikā: rows[{p, s: pietura, ...}], order — atslēgas zīmēšanas secībā (pēdējās virspusē);
 // under(g, X, Y) — neobligāts slānis zem punktiem (novadu robežas)
 // statistikas kartes: visa Latvija (pēc novadu robežām 443 × 267 km, centrs x 30,5, y 2,2) ar 8 px atstarpi
@@ -1730,45 +1702,9 @@ function svcCard(mode) {
   return { html, wire, rows, day };
 }
 // ---------- līdz novada centram līdz 9:00 un atpakaļ pēc 16:00 (backlog 10.2) ----------
-// Novadu centri un valstspilsētas (2022. g. iedalījums); novadi ar centru valstspilsētā (Augšdaugavas, Jelgavas,
-// Rēzeknes, Ventspils) sakrīt ar to. Otrais elements — vietas nosaukums, ap kuras pirmo pieturu 1,5 km ir "centrs".
-const CENTRES = [['Aizkraukle', 'Aizkraukles AO'], ['Alūksne', 'Alūksnes AO'], ['Ādaži', 'Ādažu centrs'], ['Balvi', 'Balvu AO'],
-  ['Bauska', 'Bauskas AO'], ['Cēsis', 'Cēsis'], ['Daugavpils', 'Daugavpils AO'], ['Dobele', 'Dobeles AO'], ['Grobiņa', 'Grobiņas centrs'],
-  ['Gulbene', 'Gulbenes AO'], ['Jelgava', 'Jelgavas AO'], ['Jēkabpils', 'Jēkabpils AO'], ['Jūrmala', 'Majoru stacija'], ['Krāslava', 'Krāslavas AO'],
-  ['Kuldīga', 'Kuldīgas AO'], ['Ķekava', 'Ķekava'], ['Liepāja', 'Liepājas AO'], ['Limbaži', 'Limbažu AO'], ['Līvāni', 'Līvāni'],
-  ['Ludza', 'Ludzas AO'], ['Madona', 'Madonas AO'], ['Mārupe', 'Mārupe'], ['Ogre', 'Ogres AO'], ['Olaine', 'Olaines stacija'],
-  ['Preiļi', 'Preiļu centrs'], ['Rēzekne', 'Rēzeknes AO'], ['Rīga', 'Rīgas SAO'], ['Salaspils', 'Salaspils'], ['Saldus', 'Saldus AO'],
-  ['Saulkrasti', 'Saulkrastu stacija'], ['Sigulda', 'Siguldas AO'], ['Smiltene', 'Smiltenes AO'], ['Talsi', 'Talsu AO'], ['Tukums', 'Tukuma AO'],
-  ['Ulbroka', 'Ulbroka'], ['Valka', 'Valkas AO'], ['Valmiera', 'Valmieras AO'], ['Ventspils', 'Ventspils AO']];
-// teritorija (data/novadi.json, VARAM 2026) → tās centrs no CENTRES; valstspilsētas ir pašas savs centrs
-const MUNI_C = { 'Aizkraukles nov.': 'Aizkraukle', 'Alūksnes nov.': 'Alūksne', 'Augšdaugavas nov.': 'Daugavpils', 'Ādažu nov.': 'Ādaži',
-  'Balvu nov.': 'Balvi', 'Bauskas nov.': 'Bauska', 'Cēsu nov.': 'Cēsis', 'Dienvidkurzemes nov.': 'Grobiņa', 'Dobeles nov.': 'Dobele',
-  'Gulbenes nov.': 'Gulbene', 'Jelgavas nov.': 'Jelgava', 'Jēkabpils nov.': 'Jēkabpils', 'Krāslavas nov.': 'Krāslava', 'Kuldīgas nov.': 'Kuldīga',
-  'Ķekavas nov.': 'Ķekava', 'Limbažu nov.': 'Limbaži', 'Līvānu nov.': 'Līvāni', 'Ludzas nov.': 'Ludza', 'Madonas nov.': 'Madona',
-  'Mārupes nov.': 'Mārupe', 'Ogres nov.': 'Ogre', 'Olaines nov.': 'Olaine', 'Preiļu nov.': 'Preiļi', 'Rēzeknes nov.': 'Rēzekne',
-  'Ropažu nov.': 'Ulbroka', 'Salaspils nov.': 'Salaspils', 'Saldus nov.': 'Saldus', 'Saulkrastu nov.': 'Saulkrasti', 'Siguldas nov.': 'Sigulda',
-  'Smiltenes nov.': 'Smiltene', 'Talsu nov.': 'Talsi', 'Tukuma nov.': 'Tukums', 'Valkas nov.': 'Valka', 'Valmieras nov.': 'Valmiera',
-  'Ventspils nov.': 'Ventspils', Rīga: 'Rīga', Daugavpils: 'Daugavpils', Jelgava: 'Jelgava', Jūrmala: 'Jūrmala', Liepāja: 'Liepāja',
-  Rēzekne: 'Rēzekne', Ventspils: 'Ventspils' };
-// robežas: gredzeni [lat0, lon0, Δlat, Δlon, …] 1e-5 grādos (novadi_data.py) → Float64Array ar robežkasti
+// novadu robežas (decodeNovadi — stats_core.js) ielādē tikai statistikas kartītē
 let novP = null;
-const novadi = () => novP ||= fetchAsset('data/novadi.json').then(r => r.json()).then(d => d.items.map(it => {
-  const rings = it.r.map(r => { const a = new Float64Array(r.length); let la = 0, lo = 0; for (let i = 0; i < r.length; i += 2) { la += r[i]; lo += r[i + 1]; a[i] = la / 1e5; a[i + 1] = lo / 1e5; } return a; });
-  let b = [90, 180, -90, -180]; for (const a of rings) for (let i = 0; i < a.length; i += 2) b = [Math.min(b[0], a[i]), Math.min(b[1], a[i + 1]), Math.max(b[2], a[i]), Math.max(b[3], a[i + 1])];
-  return { n: it.n, c: MUNI_C[it.n], rings, b };
-})).catch(e => { novP = null; throw e; });
-// pāra-nepāra likums pār visiem teritorijas gredzeniem (ievēro caurumus, piem. valstspilsētu novada vidū)
-function muniOf(T, la, lo) {
-  for (const m of T) {
-    if (la < m.b[0] || la > m.b[2] || lo < m.b[1] || lo > m.b[3]) continue;
-    let inside = false;
-    for (const a of m.rings) for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) {
-      if ((a[i] > la) !== (a[j] > la) && lo < (a[j + 1] - a[i + 1]) * (la - a[i]) / (a[j] - a[i]) + a[i + 1]) inside = !inside;
-    }
-    if (inside) return m;
-  }
-  return null;
-}
+const novadi = () => novP ||= fetchAsset('data/novadi.json').then(r => r.json()).then(decodeNovadi).catch(e => { novP = null; throw e; });
 // novadu robežas kā plāna līnija zem punktiem; kopīgās robežas vienā ceļā, tāpēc caurspīdīgums nesummējas
 const bounds = T => {
   const P = T.flatMap(m => m.rings.map(a => Float32Array.from(a, (v, i) => i & 1 ? (v - 24.1) * KX : -(v - 56.9) * KY)));
@@ -1780,41 +1716,7 @@ const bounds = T => {
 };
 const CA_LV = [['ok', '#2166ac', '#4f8fd6'], ['out', '#f4a582', '#f4a582'], ['back', '#d6604d', '#e0705e'], ['no', '#b2182b', '#ff5a6e']];
 const caCol = k => CA_LV.find(x => x[0] === k)[col.dark ? 2 : 1];
-const CA_IN = 540, CA_OUT = 960, CA_R = 1500;
-const caCache = {};
-// Katram centram: vēlākā izbraukšana no katras pieturas, lai ierastos līdz 9:00, un agrākā ierašanās, izbraucot no centra pēc 16:00.
-function centreReach(day, via) {
-  const key = day + via;
-  if (caCache[key]) return caCache[key];
-  const cs = [];
-  for (const [name, anchor] of CENTRES) {
-    const pi = places.findIndex(p => p.n === anchor);
-    if (pi < 0) continue; // datos vairs nav — izlaiž
-    const s0 = N.places[pi].s[0], st = [];
-    for (let s = 0; s < E.nS; s++) if (E.dist(s, s0) <= CA_R) st.push(s);
-    const q = { day, via: via || undefined };
-    cs.push({ name, s0, st, out: E.reachArr({ ...q, tA: CA_IN, targets: st }), back: E.reach({ ...q, t0: CA_OUT, origins: st, maxT: 1440 }).S });
-  }
-  return (caCache[key] = cs);
-}
-// T — novadu robežas (novadi()); vieta pieder teritorijai, kurā ir tās pirmā pietura; ārpus Latvijas vietas neskaita
-function centreAccess(svRows, day, mode, toRiga, T) {
-  const cs = centreReach(day, mode === 'bus' ? 'bus' : ''), INF = E.INF, byName = new Map(cs.map(c => [c.name, c]));
-  const riga = byName.get('Rīga'), rows = [];
-  if (toRiga && !riga) return rows;
-  for (const r of svRows) {
-    const ss = N.places[r.p].s, m = muniOf(T, E.lat[ss[0]], E.lon[ss[0]]);
-    if (!m) continue;
-    const c = toRiga ? riga : byName.get(m.c);
-    if (!c) continue;
-    if (ss.some(s => c.st.includes(s))) continue; // vieta pašā centrā
-    let o = -INF, h = INF;
-    for (const s of ss) { if (c.out[s] > o) o = c.out[s]; if (c.back[s] < h) h = c.back[s]; }
-    const okO = o >= 0, okH = h <= 1440;
-    rows.push({ p: r.p, s: r.s, c: c.name, m: m.n, o: okO ? o : null, h: okH ? h : null, k: okO && okH ? 'ok' : okO ? 'out' : okH ? 'back' : 'no' });
-  }
-  return rows;
-}
+const centreAccess = (...a) => stats().centreAccess(...a);
 function caCard(svc, mode) {
   const html = `<div class="card svc" id="cacard"><h3 id="catitle">${t('caCalc')}</h3><p class="c">${t('caDesc', dLabel(svc.day), mode === 'rail')}</p>
     <fieldset class="seg smode catgt"><legend>${t('caTo')}</legend>${['near', 'riga'].map(m => `<label><input type="radio" name="catgt" value="${m}"${m === 'near' ? ' checked' : ''}><span>${t(m === 'near' ? 'caNear' : 'caRiga')}</span></label>`).join('')}</fieldset>

@@ -21,7 +21,7 @@ import base64, datetime, hashlib, json, os, re, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "_site")
-SCRIPTS = ["consent.js", "i18n.js", "engine.js", "app.js"]
+SCRIPTS = ["consent.js", "i18n.js", "engine.js", "stats_core.js", "app.js"]
 DATA = ["data/network.json", "data/fares.json", "data/stats.json", "data/novadi.json"]
 STATIC = ["favicon.svg", "favicon.ico", "apple-touch-icon.png", "og-image.png"]
 
