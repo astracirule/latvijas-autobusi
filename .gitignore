@@ -8,3 +8,4 @@ data/traffic.json
 decisions.jsonl
 CLAUDE.md
 atskaite.html
+data/db_seed.sql

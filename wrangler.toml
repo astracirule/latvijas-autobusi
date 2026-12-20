@@ -1,10 +1,11 @@
-# Cloudflare Workers ar statiskajiem failiem (bez servera koda).
+# Cloudflare Workers: statiskie faili + worker.js tikai /api/* (lapas dati no D1); viss pārējais nāk tieši no _site.
 # Lapu būvē GitHub Actions (.github/workflows/pages.yml) mapē _site un publicē ar `wrangler deploy`.
 # Adreses: https://brauc.online (galvenā), www.brauc.online (Cloudflare Redirect Rule pāradresē uz galveno).
 # workers.dev adrese izslēgta, lai nebūtu otra publiska lapas eksemplāra (pārbaudēm: npx wrangler dev).
 # Savs domēns: `wrangler deploy` pats izveido DNS ierakstus un sertifikātus;
 # tas neizdodas, ja domēnam jau ir citi A/AAAA/CNAME ieraksti.
 name = "brauc"
+main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = false
 preview_urls = false
@@ -15,3 +16,13 @@ routes = [
 
 [assets]
 directory = "./_site"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]  # tikai API iet caur worker.js; lapas faili — tieši, bez Worker izsaukuma
+
+# Datubāze (Cloudflare D1, SQLite). Tabulas: migrations/; dati katru rītu no GitHub Actions (db_data.js).
+# database_id nav slepens — piekļuvi dod tikai API tokens (GitHub secret CLOUDFLARE_API_TOKEN).
+[[d1_databases]]
+binding = "DB"
+database_name = "brauc"
+database_id = "e0ee8ff8-f9fa-4e14-b706-4e5a00cc3daa"
+migrations_dir = "migrations"

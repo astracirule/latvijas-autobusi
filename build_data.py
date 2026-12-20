@@ -545,6 +545,9 @@ def main():
         json.dump(fares_json, f, separators=(",", ":"))
     with open(os.path.join(a.out, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
+    # stabili vietu ID datubāzei (db_data.js): mazākais GTFS stop_id vietā — tā pati vieta saglabā ID arī pēc datu atjaunošanas
+    with open(os.path.join(a.out, "vietas_ids.json"), "w", encoding="utf-8") as f:
+        json.dump([min(used[i] for i in p) for p in places], f, separators=(",", ":"))
     if fill_before:
         print(f"  pirmās {fill_before} dienas (pirms datu sākuma) aizpildītas ar nākamās nedēļas sarakstu")
     print(f"  pieturas {len(used)}, vietas {len(places)}, maršruti {len(rlist)}, kalendāri {len(masks)}, "
