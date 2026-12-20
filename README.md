@@ -1,8 +1,10 @@
 # Pa Latviju ar sabiedrisko transportu
 
-**Lapa: [brauc.online](https://brauc.online/)** (Cloudflare Workers ar savu domēnu).
+**Lapa: [brauc.online](https://brauc.online/)** (Cloudflare Workers ar savu domēnu) · **MCP serveris Claude: `https://brauc.online/mcp`**
 
-Statiska mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem un Vivi vilcieniem,
+Dokumentācija: [tehniskais apraksts](docs/TEHNISKAIS_APRAKSTS.md) · [lietotāja pamācība](docs/LIETOTAJA_PAMACIBA.md) · [uzvednes un MI kļūdas](uzvednes.md)
+
+Mājas lapa brauciena plānošanai ar Latvijas starppilsētu un vietējās nozīmes autobusiem un Vivi vilcieniem,
 balstoties uz data.gov.lv datu kopām (abas CC0, publicē ATD)
 [Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS) un
 [Vilcienu kustības saraksts iekšzemes dzelzceļa maršrutos](https://data.gov.lv/dati/lv/dataset/iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata) (GTFS, vivi.lv).
@@ -40,7 +42,19 @@ Pārsēšanās starp vilcienu un autobusu notiek pa kājām ejamiem posmiem kā 
 
 Lapa ir latviešu un angļu valodā; pārslēgs „EN/LV” ir galvenē, izvēle tiek atcerēta. Tulkojumi ir [i18n.js](i18n.js).
 
-Maršrutēšana (Connection Scan Algorithm, [engine.js](engine.js)) notiek pārlūkā. Serveris nav vajadzīgs.
+Maršrutēšana (Connection Scan Algorithm, [engine.js](engine.js)) notiek pārlūkā; plānotājam serveris nav vajadzīgs.
+
+## Vietas, ziņojumi un MCP
+- **Vietas** (`#vietas`, `#vieta/<id>`): ~5500 vietu saraksts ar meklēšanu un atlasi pēc novada, atiešanu skaita un
+  iespējas aizbraukt līdz novada centram; vietas lapā apkalpojums un apmeklētāju ziņojumi ar formu.
+- **Datubāze**: Cloudflare D1 ([migrations/](migrations/)) ar tabulām `novadi` → `vietas` → `zinojumi`. `novadi` un `vietas`
+  katru rītu aizpilda [db_data.js](db_data.js) ar tiem pašiem aprēķiniem kā statistikā ([stats_core.js](stats_core.js));
+  ziņojumus raksta forma.
+- **API** ([api.js](api.js)): `GET /api/meta`, `/api/novadi`, `/api/vietas`, `/api/vietas/:id`, `POST /api/zinojumi`.
+  Ziņojuma datus pārbauda serverī (veids no saraksta, teksts 10–500 zīmes bez saitēm, vieta eksistē, limits pret pārpludināšanu).
+- **MCP serveris** ([mcp.js](mcp.js)): `POST https://brauc.online/mcp` (Streamable HTTP bez sesijām, bez pieslēgšanās).
+  Četri tikai lasāmi rīki: `meklet_vietu`, `vietas_apkalpojums`, `novada_statistika`, `vietas_zinojumi`.
+  Claude: **Settings → Connectors → Add custom connector**, adrese `https://brauc.online/mcp`.
 
 ## Ceļa stāvokļa dati
 [road_data.py](road_data.py) lejupielādē DATEX II datni (~14 MB) caur NPP REST API
@@ -64,10 +78,15 @@ Ja mērījumi vecāki par 1 h, skaitītāji netiek rādīti. Ja viena datu kopa 
 ir izslēgta; testēšanai `?ga=test` (viss, izņemot GTM ielādi) vai `?ga=1`.
 
 ## Palaišana
+Vajag Node 22.5+ (`node:sqlite`). Lejupielāde nav vajadzīga, jo `data/*.json` ir repozitorijā.
 ```
-python -m http.server 8765
+node db_data.js              # data/db_seed.sql (novadi, vietas)
+node tools/dev.mjs           # http://127.0.0.1:8787 — lapa, /api un /mcp; D1 vietā data/dev.sqlite
+node --test tests/*.test.mjs # 18 API un MCP testi
 ```
-un atver http://localhost:8765/ (lapu nevar atvērt kā failu, jo tā ielādē `data/*.json` ar `fetch`).
+Tikai lapai bez datubāzes pietiek ar `python -m http.server 8765` (lapu nevar atvērt kā failu, jo tā ielādē `data/*.json` ar `fetch`).
+Ar Cloudflare rīkiem: `python build_site.py`, `npx wrangler d1 migrations apply brauc --local`,
+`npx wrangler d1 execute brauc --local --file data/db_seed.sql`, `npx wrangler dev`.
 
 ## Datu atjaunošana
 Datu kopa tiek atjaunota katru dienu. Svaigus datus lejupielādē un pārveido ar:
@@ -86,9 +105,12 @@ sastopamas reisos, un pieturu secības un koordinātas glabātas kā starpības 
 formā atpako `unpackNetwork` ([engine.js](engine.js)).
 
 ## Publicēšana (Cloudflare Workers)
-Lapa ir Cloudflare Worker tikai ar statiskajiem failiem ([wrangler.toml](wrangler.toml)), bez servera koda.
+Lapa ir Cloudflare Worker ar statiskajiem failiem un D1 datubāzi ([wrangler.toml](wrangler.toml)); caur [worker.js](worker.js)
+iet tikai `/api/*` un `/mcp`, pārējos failus Cloudflare atdod tieši.
 Darbplūsma [.github/workflows/pages.yml](.github/workflows/pages.yml) katru rītu 05:15 UTC (un pēc katra push uz `main`)
-lejupielādē svaigus datus no data.gov.lv, pārbūvē `data/*.json`, ar [build_site.py](build_site.py) sagatavo mapi `_site` un publicē ar `wrangler deploy`.
+lejupielādē svaigus datus no data.gov.lv, pārbūvē `data/*.json` un `data/db_seed.sql`, palaiž testus (ja neiziet, nepublicē),
+ar [build_site.py](build_site.py) sagatavo mapi `_site`, atjaunina D1 (`wrangler d1 migrations apply`, `wrangler d1 execute`) un publicē ar `wrangler deploy`.
+Galvenais zars ir aizsargāts: izmaiņas tajā nonāk tikai caur pull request.
 
 Kešošana: `build_site.py` JS un datu failus ieliek mapē `_site/v/` ar satura jaucējvērtību nosaukumā (piem. `v/app.93c2eec61f.js`),
 un `_site/_headers` liek tos kešot gadu (`immutable`). `index.html` pārlūks pārbauda katrā apmeklējumā, tāpēc jauna
@@ -97,7 +119,7 @@ versija parādās uzreiz, bet nemainīti faili (piem. `network.json` dienās, ka
 
 Vienreizēja iestatīšana:
 1. Cloudflare panelī vienreiz atver **Workers & Pages**, lai kontam izveidotos `workers.dev` apakšdomēns.
-2. **My Profile → API Tokens → Create Token**, veidne **Edit Cloudflare Workers** (konts: savs, zona: `brauc.online`).
+2. **My Profile → API Tokens → Create Token**, veidne **Edit Cloudflare Workers** (konts: savs, zona: `brauc.online`), un tokenam pievieno arī **D1: Edit**.
 3. GitHub repozitorijā **Settings → Secrets and variables → Actions** pievieno `CLOUDFLARE_API_TOKEN` (tokens)
    un `CLOUDFLARE_ACCOUNT_ID` (Account ID no Cloudflare **Workers & Pages** lapas).
 4. Domēna DNS pārvalda Cloudflare. `brauc.online` un `www.brauc.online` ir Worker domēni (`wrangler.toml` → `routes`);
