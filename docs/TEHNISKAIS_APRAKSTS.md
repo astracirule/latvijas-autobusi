@@ -47,7 +47,7 @@ flowchart LR
 | MCP | `mcp.js` | `/mcp` Claude savienotājam, četri tikai lasāmi rīki. |
 | Datubāze | `migrations/*.sql`, `db_data.js` | Cloudflare D1 (SQLite). Tabulu struktūra ir migrācijās, dati nāk no GTFS katru rītu. |
 | Datu sagatavošana | `build_data.py`, `novadi_data.py`, `road_data.py`, `traffic_data.py` | GTFS → `data/*.json`. Ceļa stāvoklis un satiksme nāk no transportdata.gov.lv ik pēc 15 min. |
-| Publicēšana | `.github/workflows/pages.yml`, `build_site.py`, `wrangler.toml` | Būvē, testē un publicē Cloudflare. |
+| Publicēšana | `.github/workflows/pages.yml`, `build_site.py`, `wrangler.toml` | GitHub Actions būvē lapu, palaiž testus un publicē to Cloudflare Workers. |
 | Testi | `tests/api.test.mjs`, `tests/mcp.test.mjs`, `tests/d1.mjs` | 18 testi ar īstu SQLite tās pašas migrācijas un datiem. |
 
 Plānotājs un statistika izmanto statiskus JSON failus, jo maršrutu meklēšanai pārlūkā vajag visu tīklu uzreiz.
