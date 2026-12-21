@@ -16,7 +16,8 @@ flowchart LR
     T --> BS[build_site.py<br>_site ar versijām]
     BS --> W[wrangler<br>migrācijas, dati, deploy]
   end
-  DGL[(data.gov.lv<br>GTFS, novadi, CC0)] --> DL
+  DGL[(data.gov.lv<br>autobusu GTFS, CC0)] --> DL
+  VIVI[(vivi.lv<br>vilcienu GTFS, CC0)] --> DL
   W --> CF
 
   subgraph CF[Cloudflare Workers, brauc.online]
@@ -31,6 +32,12 @@ flowchart LR
   P[Pārlūks] -->|lapa, plānotājs| A
   P -->|vietu saraksts, ziņojumi| WK
   C[Claude] -->|JSON-RPC| M
+
+  subgraph GR[GitHub Actions road.yml, ik ~15 min]
+    RD[road_data.py, traffic_data.py] --> RB[zars road-data<br>road.json, traffic.json]
+  end
+  NPP[(transportdata.gov.lv<br>ceļa stāvoklis, satiksme, CC0)] --> RD
+  RB -->|raw.githubusercontent.com| P
 ```
 
 | Daļa | Faili | Ko dara |
@@ -47,6 +54,25 @@ Plānotājs un statistika izmanto statiskus JSON failus, jo maršrutu meklēšan
 Datubāze glabā to, kas mainās no lietotāju darbībām (ziņojumi), un to, ko vajag meklēt un atlasīt serverī (vietas).
 Statistikas aprēķini ir vienā failā `stats_core.js`, ko izmanto gan lapa, gan `db_data.js`. Tāpēc datubāzē un
 statistikas kartītē ir vieni un tie paši skaitļi, un to pārbauda tests.
+
+### Datu avoti
+
+Visi avoti ir atvērtie dati ar licenci CC0.
+
+| Avots | Datu kopa | Kur lapā izmanto | Kā atjaunojas |
+|---|---|---|---|
+| data.gov.lv | [Autobusu kustības saraksts starppilsētu un vietējās nozīmes maršrutos](https://data.gov.lv/dati/lv/dataset/autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos) (GTFS, ATD) | Plānotājs, statistika, tabula `vietas` | Katru rītu, `build_data.py --download` |
+| vivi.lv | [Vilcienu kustības saraksts iekšzemes dzelzceļa maršrutos](https://data.gov.lv/dati/lv/dataset/iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata) (GTFS, Vivi un Gulbenes–Alūksnes bānītis) | Vilcieni plānotājā un statistikā, pārsēšanās starp vilcienu un autobusu | Katru rītu kopā ar autobusiem. Datu kopa ir aprakstīta data.gov.lv, bet GTFS fails tiek lejupielādēts no vivi.lv |
+| data.gov.lv | [Administratīvās teritorijas 2026](https://data.gov.lv/dati/dataset/atr) (VARAM) | Tabula `novadi`, vietas novads un novada centrs | Ar roku, `novadi_data.py`, jo robežas mainās reti. Rezultāts `data/novadi.json` ir repozitorijā |
+| transportdata.gov.lv | Nacionālā piekļuves punkta kopa 212: LVC ceļu uzturētāju ziņojumi par ceļa stāvokli (DATEX II) | Brīdinājums „Slikts ceļa stāvoklis” plānotājā un sadaļā „Šobrīd” | Ik pēc ~15 min, `road.yml` → `road_data.py` (atslēga `NPP_ROAD_KEY`) |
+| transportdata.gov.lv | „Satiksmes apjoms un ātrums uz valsts autoceļiem (pa minūtēm)” un „Satiksmes uzskaites iekārtu atrašanās vietas” | „Lēna satiksme” kartē un brīdinājumos | Ik pēc ~15 min, `road.yml` → `traffic_data.py` (atslēgas `NPP_TRAFFIC_KEY`, `NPP_SITES_KEY`) |
+
+- **Vilcienu dati ir obligāti.** Ja vivi.lv lejupielāde neizdodas, `build_data.py` beidzas ar kļūdu, un publicēšana
+  apstājas. Lapā paliek iepriekšējā versija ar vilcieniem, nevis klusībā tiek publicēti tikai autobusi. vivi.lv atbild
+  ar 403 uz Python noklusējuma User-Agent, tāpēc lejupielāde izmanto vispārīgu nosaukumu.
+- **transportdata.gov.lv dati nenonāk datubāzē.** `road.yml` ieraksta `road.json` un `traffic.json` atsevišķā zarā
+  `road-data`, un lapa tos lasa tieši no `raw.githubusercontent.com`, tāpēc lapa nav jāpārpublicē ik pēc 15 min. Ja viena
+  datu kopa neizdodas, paliek tās iepriekšējā versija, un lapa pārāk vecus datus neņem vērā.
 
 ## 2. Datubāze
 
@@ -83,7 +109,7 @@ erDiagram
 | Tabula | Ieraksti | Avots |
 |---|---|---|
 | `novadi` | 42 | VARAM 2026 administratīvās teritorijas (data.gov.lv, CC0) |
-| `vietas` | ~5500 | Autobusu un vilcienu GTFS (data.gov.lv, CC0): vienāda nosaukuma pieturas līdz 1,5 km ir viena vieta |
+| `vietas` | ~5500 | Autobusu GTFS (data.gov.lv) un vilcienu GTFS (vivi.lv), CC0: vienāda nosaukuma pieturas līdz 1,5 km ir viena vieta |
 | `zinojumi` | lietotāju | Lapas forma `#vieta/<id>` → `POST /api/zinojumi` |
 
 - **Vietas ID ir stabils** starp dienām: tas ir vietas mazākais GTFS `stop_id` (vilcieniem ar prefiksu `v:`). Tāpēc ziņojumi
@@ -164,11 +190,14 @@ Ar Cloudflare rīkiem tas pats: `python build_site.py`, `npx wrangler d1 migrati
 `npx wrangler d1 execute brauc --local --file data/db_seed.sql`, `npx wrangler dev`.
 
 **Internetā** viss notiek GitHub Actions (`pages.yml`) katru rītu un pēc katra sapludinātā pull request:
-1. `build_data.py --download` lejupielādē svaigus GTFS datus no data.gov.lv.
+1. `build_data.py --download` lejupielādē svaigus autobusu GTFS datus no data.gov.lv un vilcienu GTFS no vivi.lv.
 2. `db_data.js` sagatavo `data/db_seed.sql`.
 3. `node --test` palaiž 18 testus. Ja kāds neiziet, publicēšana apstājas.
 4. `build_site.py` sagatavo `_site` ar satura jaucējvērtību failu nosaukumos (gada kešs).
 5. `wrangler d1 migrations apply`, `wrangler d1 execute` (dati) un `wrangler deploy`.
+
+Atsevišķa darbplūsma `road.yml` ik pēc ~15 min ielādē ceļa stāvokli un satiksmes datus no transportdata.gov.lv un
+ieraksta tos zarā `road-data` (sk. „Datu avoti” 1. daļā).
 
 Galvenais zars ir aizsargāts: izmaiņas nonāk tajā tikai caur pull request.
 
