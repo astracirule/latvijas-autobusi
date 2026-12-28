@@ -221,7 +221,9 @@ function noDate(q) {
 const samePlace = (A, B) => A.id === B.id || (A.ext && B.s.includes(A.a)) || (B.ext && A.s.includes(B.a));
 // variantu kārtība: 'time' (pēc laika), 'fast' (ātrākie), 'walk' (mazāk ejot)
 let jSort = 'time';
+let booted = false;
 function runPlan() {
+  if (booted) linkOn = true;
   const A = resolve('from'), B = resolve('to'), q = { ...query(), via: viaMode() }, out = $('#out');
   const notes = autoNotes(['from', 'to'], [A, B]);
   if (!A || !B) {
@@ -237,9 +239,10 @@ function runPlan() {
     out.innerHTML = ''; out.classList.remove('stale'); lastPlan = null; drawMap();
     return false;
   }
-  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
+  if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dayDate(1), dayDate(N.days - 1))}</p>`; status(t('range', dayDate(1), dayDate(N.days - 1))); return; }
   const js = planJs(q, A, B), i = js.findIndex(j => !isGone(q, j));
   lastPlan = { A, B, q, js, notes }; selJ = q.mode === 'arr' ? js.length - 1 : Math.max(0, i); jSort = 'time';
+  if (linkV) openLinked(linkV);
   renderPlan();
 }
 // pēdējais meklējums paliek atmiņā: init() to izrēķina pirms lapas parādīšanas, runPlan() tikai uzzīmē
@@ -252,12 +255,12 @@ function planJs(q, A, B) {
 const isGone = (q, j) => (n => q.day * 1440 + j.dep < n.day * 1440 + n.m)(rigaNow());
 // 'earlier' — pirms parādītajiem (meklē kā "ierasties līdz"), 'later' — pēc tiem (kā "izbraukt pēc"). Turpina parādīto
 // meklējumu (lastPlan), nevis formu: tajā pa šo laiku var būt cits galamērķis, datums vai iestatījumi.
-function moreTrips(dir) {
+function moreTrips(dir) { const n = extendTrips(dir); renderPlan(); return n; }
+function extendTrips(dir) {
   const { A, B, q, js } = lastPlan, back = dir === 'earlier';
   const add = planJs(back ? { ...q, mode: 'arr', tA: Math.min(...js.map(j => j.arr)) - 1 } : { ...q, mode: 'dep', t0: Math.max(...js.map(j => j.dep)) + 1 }, A, B)
     .filter(j => !js.some(o => (o.dep === j.dep && o.arr === j.arr) || rideKey(o) === rideKey(j)));
   if (back) { js.unshift(...add); if (selJ >= 0) selJ += add.length; } else js.push(...add);
-  renderPlan();
   return add.length;
 }
 
@@ -444,14 +447,14 @@ function paintPlan() {
       ${axis(j)}<span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
       <div class="jdet"><div><ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null, d0)).join('')}
         <li class="leg"><span class="tm">${hm(j.arr - d0)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${stName(j.legs[j.legs.length - 1].to)}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
-      <button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div></div>
+      <div class="jact">${shareBtnHTML()}<button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div></div></div>
     </article>`;
   }).join(''); })() + `</div>${(xs => xs.length ? `<div class="msg gonebox tralt"><p>${TR_ICON} ${t('trainAlt', xs.length)}</p>${xs.map(x => `<button type="button" class="btn ghost sm" data-tm="${arr ? x.arr + x.wb : x.dep - x.wa}">${hm(x.dep)} ${esc(N.stops.name[x.from])} → ${hm(x.arr)} ${esc(N.stops.name[x.to])}</button>`).join('')}</div>` : '')(trainAlts(A, B, q, js))}${arr ? eB : lB}<p class="meta">${t('priceNote')}</p>`;
   out.querySelectorAll('.jc').forEach(c => {
     const b = c.querySelector('.jbtn');
     b.addEventListener('click', () => {
       const i = +c.dataset.i;
-      holdTop(b);
+      holdTop(b); linkOn = true;
       selJ = selJ === i ? -1 : i;
       out.querySelectorAll('.jc').forEach(x => { const on = +x.dataset.i === selJ; x.setAttribute('aria-current', String(on)); x.querySelector('.jbtn').setAttribute('aria-expanded', String(on)); });
       fitJourney();
@@ -460,6 +463,7 @@ function paintPlan() {
   });
   // pēc "rādīt vairāk" fokuss uz pirmo jauno variantu (tie vienmēr ir saraksta beigās)
   bindFavBtn(); renderFavs();
+  out.querySelectorAll('.sharebtn').forEach(b => b.onclick = () => share(b));
   out.querySelectorAll('.tralt [data-tm]').forEach(b => b.onclick = () => goDay(q.day, +b.dataset.tm));
   if ($('#tmrw')) $('#tmrw').onclick = () => { const x = nxt || nm; goDay(x.day, q.mode === 'arr' ? null : x.t); };
   // pēc "agrāk"/"vēlāk" fokuss uz jauno variantu, kas ir vistuvāk iepriekšējiem
@@ -660,6 +664,70 @@ function renderFavs() {
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>';
 // zvaigznīte ar aria-pressed: nosaukums nemainās ("Iecienītais maršruts"), mainās tikai stāvoklis
 const favBtnHTML = txt => `<button type="button" class="btn ghost sm favbtn" id="favbtn" aria-pressed="false" ${txt ? '' : `aria-label="${esc(t('favToggle'))}"`}>${STAR}${txt ? `<span>${t('favToggle')}</span>` : ''}</button>`;
+// ---------- brauciena saite: #planotajs?no=…&uz=…&d=…&l=…&v=… ----------
+// Meklējums ir aiz "#", tāpēc pārlūks to nesūta serverim. Vietas raksta pēc nosaukuma, jo ID mainās līdz ar datiem;
+// "… un apkārtne" nosaukums atkarīgs no valodas, tāpēc tai ir autoostas nosaukums un atzīme (noa/uza).
+const SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4M6 11.5H5a1 1 0 0 0-1 1V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-6.5a1 1 0 0 0-1-1h-1"/></svg>';
+let linkOn = false; // adresi maina tikai pēc lietotāja darbības, nevis pēc sākuma piemēra
+function linkHash() {
+  const { A, B, q, js } = lastPlan, u = new URLSearchParams(), j = js[selJ];
+  for (const [k, p] of [['no', A], ['uz', B]]) {
+    u.set(k, p.ext ? p.base : p.n);
+    if (p.ext) u.set(k + 'a', '1');
+    else if (p.h && places.filter(x => !x.ext && x.n === p.n).length > 1) u.set(k + 'h', p.h);
+  }
+  u.set('d', isoLocal(dayDate(q.day))); u.set('l', hhmm(q.mode === 'arr' ? q.tA : q.t0));
+  if (q.mode === 'arr') u.set('tm', 'arr');
+  if (q.via) u.set('via', q.via);
+  if (q.radius !== 500) u.set('walk', q.radius);
+  if (q.minChange !== 5) u.set('chg', q.minChange);
+  if (j) u.set('v', `${j.dep}-${j.arr}`);
+  return '#planotajs?' + u.toString().replace(/%3A/g, ':');
+}
+const setLink = () => { if (linkOn && curView === 'plan' && lastPlan && location.hash !== linkHash()) history.replaceState(history.state, '', linkHash()); };
+let linkV = null; // saitē izvēlētais variants
+// saites saturs formā; nederīgas vērtības izlaiž. Nezināma vieta paliek laukā kā teksts, un meklēšana to paskaidro
+function applyLink() {
+  if (!location.hash.startsWith('#planotajs?')) return false;
+  const u = new URLSearchParams(location.hash.slice(11));
+  if (!u.get('no') || !u.get('uz')) return false;
+  for (const [k, id] of [['no', 'from'], ['uz', 'to']]) {
+    const n = u.get(k).slice(0, 120), h = u.get(k + 'h'), same = places.filter(p => !p.ext && p.n === n);
+    setPlace(id, (u.get(k + 'a') && places.find(p => p.ext && p.base === n)) || same.find(p => p.h === h) || same[0] || null);
+    if (!sel[id]) $('#' + id).value = n;
+  }
+  if (/^\d{4}-\d\d-\d\d$/.test(u.get('d'))) $('#date').value = u.get('d');
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(u.get('l'))) $('#time').value = u.get('l');
+  const radio = (name, v) => { for (const r of document.querySelectorAll(`input[name=${name}]`)) r.checked = r.value === v; };
+  radio('tm', u.get('tm') === 'arr' ? 'arr' : 'dep'); radio('via', ['rail', 'bus'].includes(u.get('via')) ? u.get('via') : 'all');
+  for (const [id, d] of [['walk', '500'], ['chg', '5']]) { const s = $('#' + id), v = u.get(id) || d; s.value = [...s.options].some(o => o.value === v) ? v : d; }
+  linkV = u.get('v'); linkOn = true; fromTouched = true; arrAuto = null; setTimeLabel(); dtNote();
+  return true;
+}
+const shareBtnHTML = () => `<button type="button" class="btn ghost sm sharebtn">${SHARE}<span>${t('share')}</span></button>`;
+// atver saitē norādīto variantu; ja to atrada ar "agrākus/vēlākus", pagarina sarakstu, līdz tas ir klāt
+function openLinked(v) {
+  linkV = null;
+  const { js } = lastPlan, dep = parseInt(v, 10), at = () => js.findIndex(j => `${j.dep}-${j.arr}` === v);
+  for (let n = 0; n < 8 && js.length && at() < 0; n++) {
+    const dir = dep > Math.max(...js.map(j => j.dep)) ? 'later' : dep < Math.min(...js.map(j => j.dep)) ? 'earlier' : null;
+    if (!dir || !extendTrips(dir)) break;
+  }
+  if (at() >= 0) selJ = at();
+}
+// telefonā atver sistēmas kopīgošanas logu, datorā nokopē saiti
+async function share(b) {
+  const { A, B, q, js } = lastPlan, j = js[selJ], url = location.origin + location.pathname + linkHash();
+  const text = `${A.n} → ${B.n}, ${t('dLoc', dayDate(q.day + (j ? Math.floor(j.dep / 1440) : 0)))}${j ? `, ${hhmm(((j.dep % 1440) + 1440) % 1440)}–${hhmm(((j.arr % 1440) + 1440) % 1440)}` : ''}`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: t('title'), text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); } catch { prompt(t('shareCopy'), url); return; }
+  status(t('shared'));
+  let m = b.parentNode.querySelector('.sharemsg');
+  if (!m) { m = document.createElement('span'); m.className = 'sharemsg'; m.setAttribute('aria-hidden', 'true'); b.after(m); }
+  m.textContent = t('shared'); clearTimeout(m._t); m._t = setTimeout(() => m.remove(), 2500);
+}
 function updFavBtn() {
   const b = $('#favbtn');
   if (!b || !lastPlan) return;
@@ -1234,7 +1302,7 @@ function journeyStops(j) {
   }
   return r;
 }
-function fitJourney() { const j = lastPlan?.js[selJ]; if (j) fitStops(journeyStops(j)); else drawMap(); lineStart(); }
+function fitJourney() { setLink(); const j = lastPlan?.js[selJ]; if (j) fitStops(journeyStops(j)); else drawMap(); lineStart(); }
 function label(text, x, y, opt = {}) {
   ctx.font = `${opt.w || 600} ${opt.size || 13}px Inter, system-ui, sans-serif`;
   ctx.lineWidth = 4; ctx.strokeStyle = col.bg; ctx.lineJoin = 'round'; ctx.fillStyle = opt.color || col.ink;
@@ -1699,6 +1767,7 @@ function goPlan(top) {
 function route(force) {
   const h = location.hash.slice(1), v = h === 'statistika' ? 'stats' : h === 'sasniedzams' ? 'reach' : h === 'tagad' ? 'live' : h === 'vietas' ? 'places' : h.startsWith('vieta/') ? 'place' : 'plan';
   if (v === 'place') { let id = h.slice(6); try { id = decodeURIComponent(id); } catch { /* nederīgs kods — serveris atbildēs, ka nav atrasts */ } if (force === true || id !== pv.id || curView !== 'place') { pv.id = id; pv.focus = true; window.scrollTo(0, 0); show(v); } return; }
+  if (force !== true && v === 'plan' && (!lastPlan || location.hash !== linkHash()) && applyLink()) { lastPlan = null; saveForm(); show(v); return; }
   if (force === true || v !== curView) { show(v); if (v === 'places') focusPv('#pvh0'); }
 }
 // pēc pārejas uz vietu sarakstu: fokuss virsrakstā (ekrāna lasītājam), lapa augšā; vienai vietai — renderPlace pēc ielādes
@@ -2293,7 +2362,7 @@ async function init() {
     }
   }
   // Sagatavošana pa daļām: starp tām pārlūks var zīmēt un reaģēt (lēnā telefonā viss kopā aizņēma vairākas sekundes)
-  const pause = () => new Promise(r => setTimeout(r)), lang0 = lang, planView = /^#?(planotajs)?$/.test(location.hash);
+  const pause = () => new Promise(r => setTimeout(r)), lang0 = lang, planView = /^#?(planotajs(\?.*)?)?$/.test(location.hash);
   await pause();
   E = makeEngine(N);
   const [y, m, d] = N.start.split('-').map(Number);
@@ -2316,7 +2385,8 @@ async function init() {
   setupAC('from'); setupAC('to');
   ['date', 'time'].forEach(id => { $('#' + id).addEventListener('change', markStale); $('#' + id).addEventListener('input', dtNote); $('#' + id).addEventListener('change', dtNote); });
   $('#date').addEventListener('input', () => fieldErr('date', null));
-  arrDefault(); dtNote();
+  if (!applyLink()) arrDefault();
+  dtNote();
   $('#planform').addEventListener('change', optSum); $('#planform').addEventListener('input', optSum);
   $('#planform').addEventListener('submit', e => { e.preventDefault(); document.querySelectorAll('.sug').forEach(l => { l.hidden = true; }); ['from', 'to'].forEach(id => $('#' + id).setAttribute('aria-expanded', 'false')); if (curView === 'live') { liveFrom(); return; } lastPlan = null; if ((curView === 'reach' ? runReach() : runPlan()) === false) $('#planform [aria-invalid]')?.focus(); else if (!reveal()) revealWide(); });
   $('#from').addEventListener('input', () => { fromTouched = true; locState = null; renderLoc(); });
@@ -2326,7 +2396,7 @@ async function init() {
   document.querySelectorAll('input[name=via]').forEach(r => r.addEventListener('change', () => { saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); arrDefault(); depRestore(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   await pause();
-  if (planView && !samePlace(sel.from, sel.to)) { planJs({ ...query(), via: viaMode() }, sel.from, sel.to); await pause(); }
+  if (planView && sel.from && sel.to && !samePlace(sel.from, sel.to)) { planJs({ ...query(), via: viaMode() }, sel.from, sel.to); await pause(); }
   $('#loading').hidden = true;
   // cenas (lielākais fails pēc saraksta) ielādē tikai, kad lietotājs sāk darboties ar lapu, nevis katrā apmeklējumā uzreiz
   const fareEv = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
@@ -2346,10 +2416,10 @@ async function init() {
     if (curView === 'live') tickLive();
     else if (curView === 'plan' && lastPlan) { updNowLegs(); const has = planBuses().length > 0; if (has || hadBus) drawMap(); hadBus = has; }
   }, 5000);
-  route(true);
+  route(true); booted = true;
   if (lang !== lang0) setLang(lang); // valoda pārslēgta, kamēr dati tika sagatavoti
   await pause();
-  autoLocate();
+  if (!fromTouched) autoLocate();
   document.fonts?.ready.then(() => { drawMap(); if (densDraw) densDraw(); });
 }
 init();

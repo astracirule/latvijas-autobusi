@@ -16,6 +16,7 @@ Pārsēšanās starp vilcienu un autobusu notiek pa kājām ejamiem posmiem kā 
   Komercreisiem (numurs sākas ar „K”, piem. Lux Express) datu kopā cena ir 0,00 €, t.i., nav norādīta —
   lapa tos rāda kā „cena nav norādīta”, nevis bezmaksas.
   Ja konkrētajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām no sākuma uz galamērķi var aizbraukt.
+  Pēc meklēšanas adresē ir viss brauciens (no, uz, datums, laiks, variants), un poga „Kopīgot” to nosūta vai nokopē.
   Poga „Mana atrašanās vieta” aizpilda „No” ar tuvāko pieturu, kurā kursē autobusi (pārlūka Geolocation API;
   atrašanās vieta netiek nekur sūtīta). Kad atļauja dota, to dara automātiski katrā apmeklējumā.
   Virzienu „No → Uz” var pievienot iecienītajiem; tie glabājas pārlūka `localStorage` un ir redzami formas augšā.
@@ -75,7 +76,7 @@ Ja mērījumi vecāki par 1 h, skaitītāji netiek rādīti. Ja viena datu kopa 
 [consent.js](consent.js) parāda sīkdatņu piekrišanas joslu un tikai pēc „Piekrītu” ielādē Google Tag Manager
 (`GTM-MVTH89SJ`, Consent Mode v2, noklusējumā viss „denied”). Pēc atteikuma GTM netiek ielādēts; ja piekrišanu atsauc
 („Sīkdatņu iestatījumi” lapas apakšā), `_ga` sīkdatnes tiek izdzēstas. Lokāli (localhost) un iframe skatā analītika
-ir izslēgta; testēšanai `?ga=test` (viss, izņemot GTM ielādi) vai `?ga=1`.
+ir izslēgta. Brauciena saites meklējumu (`#planotajs?no=…&uz=…`) analītikai nenodod, tikai sadaļu. Testēšanai `?ga=test` (viss, izņemot GTM ielādi) vai `?ga=1`.
 
 ## Palaišana
 Vajag Node 22.5+ (`node:sqlite`). Lejupielāde nav vajadzīga, jo `data/*.json` ir repozitorijā.
