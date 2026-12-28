@@ -15,7 +15,7 @@ Pārsēšanās starp vilcienu un autobusu notiek pa kājām ejamiem posmiem kā 
   Katram reisam rāda biļetes cenu pēc data.gov.lv tarifiem un brauciena kopsummu; lētākais variants ir atzīmēts.
   Komercreisiem (numurs sākas ar „K”, piem. Lux Express) datu kopā cena ir 0,00 €, t.i., nav norādīta —
   lapa tos rāda kā „cena nav norādīta”, nevis bezmaksas.
-  Ja konkrētajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām uz galamērķi kursē autobuss.
+  Ja konkrētajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām no sākuma uz galamērķi var aizbraukt.
   Poga „Mana atrašanās vieta” aizpilda „No” ar tuvāko pieturu, kurā kursē autobusi (pārlūka Geolocation API;
   atrašanās vieta netiek nekur sūtīta). Kad atļauja dota, to dara automātiski katrā apmeklējumā.
   Virzienu „No → Uz” var pievienot iecienītajiem; tie glabājas pārlūka `localStorage` un ir redzami formas augšā.

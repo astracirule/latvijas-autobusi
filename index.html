@@ -250,7 +250,7 @@ details.more summary,.how summary,.leg details summary{min-height:44px;padding:1
 .when{font-weight:600;color:light-dark(#1f6b3a,#7ee2a4)}.when.gone{color:light-dark(#b42318,#ff8a80)}
 .sug li.none{display:block;color:var(--mut);cursor:default;white-space:normal}.sug li.none:hover{background:none}
 .skip{position:absolute;left:8px;top:-80px;z-index:100;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--acc);color:var(--accink);font-weight:700;cursor:pointer}.skip:focus{top:8px}
-@media(max-width:480px){.jt{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"big chev" "fare fare" "meta meta"}.jt .big{font-size:25px}.fare{justify-self:start;flex-direction:row;align-items:center;gap:8px}}
+/* šaura kartīte (telefons vai planšetes divas kolonnas): cena zem laika, nevis tam virsū */.jbtn{container-type:inline-size}@container(max-width:416px){.jt{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"big chev" "fare fare" "meta meta"}.jt .big{font-size:25px}.fare{justify-self:start;flex-direction:row;align-items:center;gap:8px}}
 @media(min-width:601px) and (max-width:699px){.split{max-width:680px;margin-inline:auto}}
 @media(min-width:700px) and (max-width:900px) and (min-height:501px){.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.mapwrap{position:sticky!important;top:12px!important;height:calc(100vh - 40px)!important;min-height:420px!important;max-height:none}.mapwrap .mob{display:none!important}.tomap{display:none!important}}
 @media(max-height:500px) and (orientation:landscape){header{padding-top:8px}[data-t=tagline],#feedinfo{display:none}h1{font-size:19px}.sign{width:32px;height:32px}nav{margin-top:8px}.mapwrap{height:calc(100vh - 16px)!important;min-height:0!important}}
@@ -264,7 +264,7 @@ details.more summary,.how summary,.leg details summary{min-height:44px;padding:1
 .sdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--train);border:1px solid var(--bg);vertical-align:-1px;margin:0 10px 0 4px}
 .info.hub{color:var(--mut)}
 main:focus,#map:focus{outline:none}
-@media(max-width:600px){nav a{font-size:15px;padding:10px 8px 12px}}
+@media(max-width:600px){nav a{font-size:15px;padding:10px 8px 12px;flex-shrink:0}}@media(max-width:430px){nav{gap:0}nav a{font-size:14px;padding-inline:4px}}
 .favs{margin-top:14px}.favs .favl{margin:0;padding:0 0 2px;scroll-padding-inline:0}
 .dtnote{margin:6px 2px 0;font-size:14px}.info.longw{font-weight:600}
 .rsteps{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}.rsteps span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.rsteps i{display:inline-block;width:14px;height:14px;border-radius:3px}
@@ -337,7 +337,7 @@ nav{position:relative}nav a{position:relative;z-index:1}
   </nav>
 </header>
 <main id="main" tabindex="-1">
-  <div id="loading" class="loading"><p id="ltext" data-t="loading">Ielādē kustības sarakstu…</p><div class="bar" role="progressbar" id="lprog" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="ltext"><i id="lbar"></i></div></div>
+  <div id="loading" class="loading"><p id="ltext" data-t="loading" tabindex="-1">Ielādē kustības sarakstu…</p><div class="bar" role="progressbar" id="lprog" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="ltext"><i id="lbar"></i></div><button type="button" class="btn sm" id="lretry" data-t="pvRetry" hidden>Mēģināt vēlreiz</button></div>
 
   <div class="split" id="appview" hidden>
     <section>
