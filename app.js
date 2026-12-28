@@ -15,7 +15,8 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('lvbus.
 let N, ST, E, START, places, curView = 'plan', lastPlan = null, selJ = 0, reachRes = null;
 const sel = { from: null, to: null };
 
-function hm(m) {
+const hm = m => hmDay(m);
+function hmDay(m) {
   const d = Math.floor(m / 1440), x = ((m % 1440) + 1440) % 1440;
   return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` + (d > 0 ? `<span class="pl" title="${t('nextDay', d)}">+${d}</span>` : d < 0 ? `<span class="pl" title="${t('prevDay')}">−${-d}</span>` : '');
 }
@@ -220,9 +221,9 @@ function noDate(q) {
 const samePlace = (A, B) => A.id === B.id || (A.ext && B.s.includes(A.a)) || (B.ext && A.s.includes(B.a));
 // variantu kārtība: 'time' (pēc laika), 'fast' (ātrākie), 'walk' (mazāk ejot)
 let jSort = 'time';
-function runPlan(more) {
+function runPlan() {
   const A = resolve('from'), B = resolve('to'), q = { ...query(), via: viaMode() }, out = $('#out');
-  const notes = more ? (lastPlan?.notes || []) : autoNotes(['from', 'to'], [A, B]);
+  const notes = autoNotes(['from', 'to'], [A, B]);
   if (!A || !B) {
     fieldErr('from', A ? null : t('pickStart')); fieldErr('to', B ? null : t('pickDest'));
     out.innerHTML = ''; out.classList.remove('stale'); lastPlan = null; drawMap();
@@ -237,17 +238,21 @@ function runPlan(more) {
     return false;
   }
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
-  // more: 'earlier' — pirms parādītajiem (meklē kā "ierasties līdz"), 'later' — pēc tiem (kā "izbraukt pēc")
-  const arr = q.mode === 'arr', cont = more && lastPlan && lastPlan.js.length, back = more === 'earlier';
-  if (cont) { if (back) q.tA = Math.min(...lastPlan.js.map(j => j.arr)) - 1; else q.t0 = Math.max(...lastPlan.js.map(j => j.dep)) + 1; }
-  const qq = cont ? { ...q, mode: back ? 'arr' : 'dep' } : q;
-  const js = hubLegs((qq.mode === 'arr' ? E.planArr : E.plan)({ ...qq, ...ends(A, B) }, 5), A, B, qq);
-  if (cont) {
-    const add = js.filter(j => !lastPlan.js.some(o => (o.dep === j.dep && o.arr === j.arr) || rideKey(o) === rideKey(j)));
-    if (back) { lastPlan.js.unshift(...add); if (selJ >= 0) selJ += add.length; } else lastPlan.js.push(...add);
-    lastPlan.added = add.length;
-  } else { lastPlan = { A, B, q, js, notes }; selJ = arr ? js.length - 1 : 0; jSort = 'time'; }
+  const js = planJs(q, A, B), i = js.findIndex(j => !isGone(q, j));
+  lastPlan = { A, B, q, js, notes }; selJ = q.mode === 'arr' ? js.length - 1 : Math.max(0, i); jSort = 'time';
   renderPlan();
+}
+const planJs = (q, A, B) => hubLegs((q.mode === 'arr' ? E.planArr : E.plan)({ ...q, ...ends(A, B) }, 5), A, B, q);
+const isGone = (q, j) => (n => q.day * 1440 + j.dep < n.day * 1440 + n.m)(rigaNow());
+// 'earlier' — pirms parādītajiem (meklē kā "ierasties līdz"), 'later' — pēc tiem (kā "izbraukt pēc"). Turpina parādīto
+// meklējumu (lastPlan), nevis formu: tajā pa šo laiku var būt cits galamērķis, datums vai iestatījumi.
+function moreTrips(dir) {
+  const { A, B, q, js } = lastPlan, back = dir === 'earlier';
+  const add = planJs(back ? { ...q, mode: 'arr', tA: Math.min(...js.map(j => j.arr)) - 1 } : { ...q, mode: 'dep', t0: Math.max(...js.map(j => j.dep)) + 1 }, A, B)
+    .filter(j => !js.some(o => (o.dep === j.dep && o.arr === j.arr) || rideKey(o) === rideKey(j)));
+  if (back) { js.unshift(...add); if (selJ >= 0) selJ += add.length; } else js.push(...add);
+  renderPlan();
+  return add.length;
 }
 
 // "… un apkārtne": dzinējs sāk no jebkuras pieturas 2 km rādiusā bez kājāmgājiena, tāpēc izvēlas vēlāko iekāpšanu
@@ -315,7 +320,8 @@ const jNight = j => { let p = null; for (const L of j.legs) if (L.type === 'ride
 const stName = s => E.isRail[s] ? `<span class="stn" role="img" aria-label="${esc(t('station'))}">${TR_ICON}</span>${esc(N.stops.name[s])}` : esc(N.stops.name[s]);
 const hubNote = (P, s) => { if (!P?.ext || P.a == null || s === P.a) return ''; const m = E.dist(P.a, s); return m < 150 ? '' : `<div class="info hub">${t('hubDist', distTxt(m), esc(P.base))}</div>`; };
 // prev — iepriekšējais brauciens; walk — gājiens tieši pirms šī posma (gaidīšanu skaita no tā beigām, ne no izkāpšanas)
-function legHTML(L, prev, hub = '', walk = null) {
+function legHTML(L, prev, hub = '', walk = null, d0 = 0) {
+  const hm = m => hmDay(m - d0); // d0 — kartītes dienas sākums, no kura skaita "+1"
   if (L.type === 'walk') {
     return `<li class="leg"><span class="tm">${hm(L.dep)}</span><span class="rail w"><i style="border-color:var(--walk)"></i></span><div class="bd"><div class="st">${stName(L.from)}</div>${hub}<div class="info">${t('walkLeg', num(L.m), esc(N.stops.name[L.to]), L.w, E.isRail[L.to])}</div></div></li>`;
   }
@@ -359,7 +365,12 @@ async function runDays(A, B, q, d0, alive, n = 14) {
 }
 const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 function goDay(day, tm) { $('#date').value = isoLocal(dayDate(day)); if (tm != null) $('#time').value = hhmm(tm); dtNote(); lastPlan = null; runPlan(); focusOut(); }
-function renderPlan() { const was = cardsBefore(); paintPlan(); cardsAfter(was); }
+function renderPlan() {
+  // tā paša meklējuma pārzīmēšana (kārtība, vēl varianti, cenas, valoda) nenoņem brīdinājumu, ka forma ir mainīta
+  const was = cardsBefore(), stale = lastPlan === cardMem.plan && $('#out').classList.contains('stale');
+  paintPlan(); cardsAfter(was);
+  if (stale) markStale();
+}
 function paintPlan() {
   const { A, B, q, js } = lastPlan, out = $('#out');
   const noteHTML = (lastPlan.notes || []).map(n => `<p class="msg">${n}</p>`).join('');
@@ -385,25 +396,29 @@ function paintPlan() {
     });
     bindFavBtn(); renderFavs(); drawMap(); return;
   }
-  const arr = q.mode === 'arr', hdD = dLabel(q.day) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : ''), hdV = t('variants', js.length, esc(A.n), esc(B.n)) + (q.via ? ' ' + t(q.via === 'rail' ? 'viaRailH' : 'viaBusH') : '');
-  const nowAbs = (n => n.day * 1440 + n.m)(rigaNow()), allGone = js.every(j => q.day * 1440 + j.dep < nowAbs);
+  const arr = q.mode === 'arr', dDay = j => Math.floor(j.dep / 1440), hd = arr ? 0 : Math.max(0, Math.min(...js.map(dDay))), hdD = dLabel(q.day + hd) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : ''), hdV = t('variants', js.length, esc(A.n), esc(B.n)) + (q.via ? ' ' + t(q.via === 'rail' ? 'viaRailH' : 'viaBusH') : '');
+  const gone = js.map(j => isGone(q, j)), allGone = gone.every(Boolean);
   const nxt = allGone ? nextRunDay(A, B, q, q.day + 1) : null;
   // visos variantos jāpavada nakts pārsēšanās vietā: piedāvā sākt nākamajā rītā
   const nights = js.map(jNight), allNight = !allGone && nights.every(Boolean), nm = allNight && nextRunDay(A, B, q, q.day + 1);
   const noteHTML2 = allGone ? `<div class="msg gonebox"><p>${t('allGone')}${nxt ? '' : ' ' + t('allGoneLast')}</p>${nxt ? `<button type="button" class="btn sm" id="tmrw">${t('allGoneBtn', nxt.day === q.day + 1, t('dLoc', dayDate(nxt.day)))}</button>` : ''}</div>`
     : allNight ? `<div class="msg gonebox"><p>${t('nightAll', esc(nights[0]))}</p>${nm ? `<button type="button" class="btn sm" id="tmrw">${t('nightBtn', t('dLoc', dayDate(nm.day)))}</button>` : ''}</div>` : '';
-  status(`${hdD} · ${hdV}${allGone ? '. ' + t('allGone') : ''}`);
+  // izvēlētajā dienā vairs nekā nav: virsrakstā ir diena, kad tiešām brauc, un paskaidrojums
+  const dayNote = hd ? t('nextDays', t('dLoc', dayDate(q.day)), hhmm(q.t0)) : '';
+  status(`${hdD} · ${hdV}${dayNote ? '. ' + dayNote : ''}${allGone ? '. ' + t('allGone') : ''}`);
   // "ierasties līdz": vēlākā izbraukšana (labākais variants) augšā; agrākie zem tā
-  const dDay = j => Math.floor(j.dep / 1440), dj = j => j.arr - j.dep, wk = j => j.legs.reduce((s, L) => s + (L.type === 'walk' ? L.w : 0), 0);
+  const dj = j => j.arr - j.dep, wk = j => j.legs.reduce((s, L) => s + (L.type === 'walk' ? L.w : 0), 0);
   const byTime = arr ? [...js.keys()].reverse() : [...js.keys()], keys = [...js.keys()];
-  const ord = jSort === 'fast' ? keys.sort((a, b) => dj(js[a]) - dj(js[b]) || js[a].dep - js[b].dep)
-    : jSort === 'walk' ? keys.sort((a, b) => wk(js[a]) - wk(js[b]) || dj(js[a]) - dj(js[b])) : byTime;
-  const seps = jSort === 'time' && js.some(j => dDay(j) !== 0);
+  // jau aizbraukušie: "Pirmais / Ātrākais / Mazāk ejot" tos neizceļ, un pēc ātruma vai iešanas kārtotā sarakstā tie ir beigās
+  const late = (a, b) => allGone ? 0 : gone[a] - gone[b], live = allGone ? keys : keys.filter(i => !gone[i]);
+  const ord = jSort === 'fast' ? keys.sort((a, b) => late(a, b) || dj(js[a]) - dj(js[b]) || js[a].dep - js[b].dep)
+    : jSort === 'walk' ? keys.sort((a, b) => late(a, b) || wk(js[a]) - wk(js[b]) || dj(js[a]) - dj(js[b])) : byTime;
+  const seps = jSort === 'time' && js.some(j => dDay(j) !== hd);
   // salīdzināšana: "Pirmais / Ātrākais / Mazāk ejot" pārkārto sarakstu; kopīga laika ass rāda, kad katrs variants atiet un pienāk
-  const many = js.length > 1, best = f => keys.reduce((b, i) => f(js[i]) < f(js[b]) ? i : b, 0);
-  const iT = byTime[0], iF = best(dj), iW = best(j => wk(j) * 1e4 + dj(j)), wW = wk(js[iW]);
+  const many = js.length > 1, best = f => live.reduce((b, i) => f(js[i]) < f(js[b]) ? i : b, live[0]);
+  const iT = byTime.find(i => live.includes(i)), iF = best(dj), iW = best(j => wk(j) * 1e4 + dj(j)), wW = wk(js[iW]);
   const sortHTML = many ? `<div class="jsort" role="group" aria-label="${t('sortLbl')}">
-    <button type="button" data-s="time" aria-pressed="${jSort === 'time'}"><small>${t(arr ? 'pickLast' : 'pickFirst')}</small><b>${hm(js[iT].dep)}</b></button>
+    <button type="button" data-s="time" aria-pressed="${jSort === 'time'}"><small>${t(arr ? 'pickLast' : 'pickFirst')}</small><b>${hm(js[iT].dep - hd * 1440)}</b></button>
     <button type="button" data-s="fast" aria-pressed="${jSort === 'fast'}"><small>${t('pickFast')}</small><b>${dur(dj(js[iF]))}</b></button>
     <button type="button" data-s="walk" aria-pressed="${jSort === 'walk'}"><small>${t('pickWalk')}</small><b>${wW ? t('walkChip', wW) : t('noWalk')}</b></button></div>` : '';
   const T0 = Math.min(...js.map(j => j.dep)), span = Math.max(1, Math.max(...js.map(j => j.arr)) - T0), pc = m => (m / span * 100).toFixed(2) + '%';
@@ -414,15 +429,15 @@ function paintPlan() {
   const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>', DN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   const eB = `<button type="button" class="elbtn" id="earlier">${arr ? DN : UP}${t('earlier')}</button>`, lB = `<button type="button" class="elbtn" id="later">${arr ? UP : DN}${t('more')}</button>`;
   out.classList.remove('stale');
-  out.innerHTML = noteHTML + noteHTML2 + `<div class="rhrow"><h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2>${favBtnHTML(false)}</div>${sortHTML}${arr ? lB : eB}${tickHTML}<div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
-    const j = js[i], pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min), tr = j.legs.some(isTrain);
+  out.innerHTML = noteHTML + noteHTML2 + `<div class="rhrow"><h2 class="rh"><span class="rd">${hdD}</span> <span class="rv">${hdV}</span></h2>${favBtnHTML(false)}</div>${dayNote ? `<p class="meta">${dayNote}</p>` : ''}${sortHTML}${arr ? lB : eB}${tickHTML}<div class="res">` + (() => { const ps = js.map(jPrice), known = ps.filter(p => !p.unknown).map(p => p.sum), min = known.length > 1 ? Math.min(...known) : -1; let lastD = null; return ord.map(i => {
+    const j = js[i], d0 = (seps ? dDay(j) : hd) * 1440, pr = ps[i], cheap = E.hasFares() && !pr.unknown && pr.sum === min && known.some(v => v > min), tr = j.legs.some(isTrain);
     const sep = seps && dDay(j) !== lastD ? `<h3 class="dsep">${t('depOn', dLabel(q.day + dDay(j)))}</h3>` : ''; lastD = dDay(j);
     const chips = j.legs.map(L => L.type === 'ride' ? rChip(N.routes[E.trips[L.trip].r]) : `<span class="chip w">${t('walkChip', L.w)}</span>`).join('<span aria-hidden="true">›</span>');
     return sep + `<article class="jc${tr ? ' has-tr' : ''}" data-i="${i}" aria-current="${i === selJ}">
-      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.fewer != null ? ` · <b class="fewer">${t('fewerChg', j.fewer, arr)}</b>` : ''}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
+      <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep - d0)} → ${hm(j.arr - d0)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.fewer != null ? ` · <b class="fewer">${t('fewerChg', j.fewer, arr)}</b>` : ''}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       ${axis(j)}<span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
-      <div class="jdet"><div><ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null)).join('')}
-        <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${stName(j.legs[j.legs.length - 1].to)}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
+      <div class="jdet"><div><ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null, d0)).join('')}
+        <li class="leg"><span class="tm">${hm(j.arr - d0)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${stName(j.legs[j.legs.length - 1].to)}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
       <button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div></div>
     </article>`;
   }).join(''); })() + `</div>${(xs => xs.length ? `<div class="msg gonebox tralt"><p>${TR_ICON} ${t('trainAlt', xs.length)}</p>${xs.map(x => `<button type="button" class="btn ghost sm" data-tm="${arr ? x.arr + x.wb : x.dep - x.wa}">${hm(x.dep)} ${esc(N.stops.name[x.from])} → ${hm(x.arr)} ${esc(N.stops.name[x.to])}</button>`).join('')}</div>` : '')(trainAlts(A, B, q, js))}${arr ? eB : lB}<p class="meta">${t('priceNote')}</p>`;
@@ -442,9 +457,9 @@ function paintPlan() {
   out.querySelectorAll('.tralt [data-tm]').forEach(b => b.onclick = () => goDay(q.day, +b.dataset.tm));
   if ($('#tmrw')) $('#tmrw').onclick = () => { const x = nxt || nm; goDay(x.day, q.mode === 'arr' ? null : x.t); };
   // pēc "agrāk"/"vēlāk" fokuss uz jauno variantu, kas ir vistuvāk iepriekšējiem
-  const addMore = dir => { if (runPlan(dir) === false) { $('#planform [aria-invalid]')?.focus(); return; } const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${dir === 'earlier' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#' + dir)?.focus(); };
+  const addMore = dir => { const n = moreTrips(dir); if (n) out.querySelector(`.jc[data-i="${dir === 'earlier' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#' + dir)?.focus(); };
   $('#earlier').onclick = () => addMore('earlier'); $('#later').onclick = () => addMore('later');
-  out.querySelectorAll('.jsort [data-s]').forEach(b => b.onclick = () => { jSort = b.dataset.s; renderPlan(); out.querySelector(`.jsort [data-s="${jSort}"]`)?.focus(); });
+  out.querySelectorAll('.jsort [data-s]').forEach(b => b.onclick = () => { jSort = b.dataset.s; selJ = { time: iT, fast: iF, walk: iW }[jSort]; renderPlan(); out.querySelector(`.jsort [data-s="${jSort}"]`)?.focus(); });
   updNowLegs(); updRoadLegs(); fitJourney();
 }
 
@@ -1816,8 +1831,8 @@ function svcCard(mode) {
     <div class="svgrid"><div><div class="hb" role="list">${bars}</div><p class="c">${t('svWeekend', num(noWe), pct(noWe))}</p></div>
     <div class="fig svfig"><canvas id="svmap"></canvas><div class="ctip"></div></div></div>
     <details class="more" id="svmore"><summary>${t('svTable')}</summary>
-      <div class="svf"><label>${t('svShow')} <select id="svlv">${SV_LV.map(([k]) => `<option value="${k}"${k === 'v' ? ' selected' : ''}>${t('svL')[k]} (${num(by[k])})</option>`).join('')}</select></label>
-      <label>${t('svFind')} <input id="svq" type="search" spellcheck="false" autocomplete="off"></label></div>
+      <div class="f svf"><div><label for="svlv">${t('svShow')}</label><select id="svlv">${SV_LV.map(([k]) => `<option value="${k}"${k === 'v' ? ' selected' : ''}>${t('svL')[k]} (${num(by[k])})</option>`).join('')}</select></div>
+      <div><label for="svq">${t('svFind')}</label><input id="svq" type="search" spellcheck="false" autocomplete="off"></div></div>
       <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th class="n">${t('thWd')}</th><th class="n">${t('thSa')}</th><th class="n">${t('thSu')}</th><th class="n">${t('thSpan')}</th><th class="n">${t('thGap')}</th></tr></thead><tbody id="svbody"></tbody></table></div>
       <p class="meta" id="svcnt"></p></details></div>`;
   const wire = () => {
@@ -1857,8 +1872,8 @@ function caCard(svc, mode) {
     <div class="svgrid"><div><div class="hb" role="list" id="cabars"></div><p class="c">${t('caNote')}</p></div>
     <div class="fig svfig"><canvas id="camap"></canvas><div class="ctip"></div></div></div>
     <details class="more" id="camore"><summary>${t('svTable')}</summary>
-      <div class="svf"><label>${t('caShow')} <select id="calv"></select></label>
-      <label>${t('svFind')} <input id="caq" type="search" spellcheck="false" autocomplete="off"></label></div>
+      <div class="f svf"><div><label for="calv">${t('caShow')}</label><select id="calv"></select></div>
+      <div><label for="caq">${t('svFind')}</label><input id="caq" type="search" spellcheck="false" autocomplete="off"></div></div>
       <div class="tscroll"><table class="stack"><thead><tr><th>${t('place')}</th><th>${t('thCentre')}</th><th class="n">${t('thLeave')}</th><th class="n">${t('thHome')}</th></tr></thead><tbody id="cabody"></tbody></table></div>
       <p class="meta" id="cacnt"></p></details>
     <details class="more" id="cabyc"><summary>${t('caByC')}</summary><p class="meta">${t('caByCNote')}</p>
@@ -2193,6 +2208,7 @@ async function renderPlace(id) {
         body: JSON.stringify({ vieta_id: v.id, tips: $('#ztips').value, teksts: txt.value, botcheck: $('#zbot').checked }) });
     } catch { res = { ok: false }; }
     btn.disabled = false;
+    if (document.activeElement === document.body) btn.focus({ preventScroll: true }); // izslēgta poga pazaudē fokusu
     if (res.ok) { z.unshift(res.b.zinojums); drawZ(); $('#zform').reset(); upd(); st.textContent = t('zOk'); return; }
     st.classList.add('err');
     if (res.b?.kludas) {
