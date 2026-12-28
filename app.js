@@ -72,14 +72,14 @@ function buildPlaces() {
   const extra = [];
   for (const p of places) if (/\bS?AO$/.test(p.n)) {
     const a = p.s[0], s = [];
-    for (let i = 0; i < E.nS; i++) if (E.dist(a, i) <= 2000) s.push(i);
+    for (let i = 0; i < E.nS; i++) if (Math.abs(E.lat[a] - E.lat[i]) < .02 && E.dist(a, i) <= 2000) s.push(i); // 0,02° ≈ 2,2 km: tālos izlaiž bez attāluma rēķina
     if (s.length > p.s.length) extra.push({ id: places.length + extra.length, base: p.n, ext: true, a, s, w: s.reduce((t, i) => t + E.wk[i], 0), k: norm(p.n + ' un apkartne and surroundings') });
   }
   places.push(...extra);
   // pilsētas nosaukums nominatīvā (kā kartē: "Cēsis") atrod tās autoostu/centru, lai nav jāzina "Cēsu AO"
   for (const [cn, la, lo] of CITIES) {
     const cx = (lo - 24.1) * KX, cy = -(la - 56.9) * KY, dkm = p => Math.hypot(SXl(p.s[0]) - cx, SYl(p.s[0]) - cy);
-    const near = places.filter(p => dkm(p) < 5);
+    const near = places.filter(p => Math.abs(SYl(p.s[0]) - cy) < 5 && dkm(p) < 5);
     const best = near.find(p => p.ext) || near.find(p => /\bS?AO$/.test(p.n)) || near.sort((a, b) => b.w - a.w)[0];
     if (best) best.ak = norm(cn);
   }
@@ -175,7 +175,7 @@ function optSum() {
   const el = $('#optsum'), dv = $('#date').value, tv = $('#time').value || '00:00';
   if (!el) return;
   let day = '';
-  if (dv) { const [y, m, d] = dv.split('-').map(Number); day = dv === new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Riga' }) ? t('today') : t('shortDate', new Date(y, m - 1, d)); }
+  if (dv) { const [y, m, d] = dv.split('-').map(Number); day = START && dv === isoLocal(dayDate(rigaNow().day)) ? t('today') : t('shortDate', new Date(y, m - 1, d)); }
   const reach = curView === 'reach', v = viaMode();
   el.textContent = [reach ? tv : `${t(tmode() === 'arr' ? 'modeArr' : 'modeDep')} ${tv}`, day, !reach && v ? t(v === 'rail' ? 'viaRail' : 'viaBus') : ''].filter(Boolean).join(' · ');
 }
@@ -242,7 +242,13 @@ function runPlan() {
   lastPlan = { A, B, q, js, notes }; selJ = q.mode === 'arr' ? js.length - 1 : Math.max(0, i); jSort = 'time';
   renderPlan();
 }
-const planJs = (q, A, B) => hubLegs((q.mode === 'arr' ? E.planArr : E.plan)({ ...q, ...ends(A, B) }, 5), A, B, q);
+// pēdējais meklējums paliek atmiņā: init() to izrēķina pirms lapas parādīšanas, runPlan() tikai uzzīmē
+let planMem = {};
+function planJs(q, A, B) {
+  const key = JSON.stringify([q, A.id, B.id]);
+  if (planMem.key !== key) planMem = { key, js: hubLegs((q.mode === 'arr' ? E.planArr : E.plan)({ ...q, ...ends(A, B) }, 5), A, B, q) };
+  return [...planMem.js];
+}
 const isGone = (q, j) => (n => q.day * 1440 + j.dep < n.day * 1440 + n.m)(rigaNow());
 // 'earlier' — pirms parādītajiem (meklē kā "ierasties līdz"), 'later' — pēc tiem (kā "izbraukt pēc"). Turpina parādīto
 // meklējumu (lastPlan), nevis formu: tajā pa šo laiku var būt cits galamērķis, datums vai iestatījumi.
@@ -716,11 +722,12 @@ function runReach() {
 // ---------- autobusi tagad (pēc saraksta, nevis GPS) ----------
 // Latvijas laiks neatkarīgi no ierīces laika joslas; ?now=2026-12-09T08:15 ļauj pārbaudīt citu brīdi
 const NOW_Q = new URLSearchParams(location.search).get('now'), T_LOAD = Date.now();
+const rigaFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }); // izveide ir lēna, tāpēc viena
 function rigaNow() {
   let y, mo, d, h, mi, s = 0;
   if (NOW_Q && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(NOW_Q)) [y, mo, d, h, mi] = NOW_Q.match(/\d+/g).map(Number);
   else {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, +x.value]));
+    const p = Object.fromEntries(rigaFmt.formatToParts(new Date()).map(x => [x.type, +x.value]));
     ({ year: y, month: mo, day: d, hour: h, minute: mi, second: s } = p);
   }
   const day = Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(START.getFullYear(), START.getMonth(), START.getDate())) / 864e5);
@@ -1527,7 +1534,7 @@ function nearest(mx, my, maxd = 12) {
 function setupMap() {
   SX = Float32Array.from(E.lon, v => (v - 24.1) * KX);
   SY = Float32Array.from(E.lat, v => -(v - 56.9) * KY);
-  const ro = new ResizeObserver(() => {
+  const fit = () => {
     const W0 = W, H0 = H;
     DPR = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
     cv.width = W * DPR; cv.height = H * DPR;
@@ -1535,7 +1542,9 @@ function setupMap() {
     // izmēra maiņa (pagriezts telefons, cits loga izmērs): ietilpina to pašu vēlreiz, ja lietotājs karti nav pārvietojis
     else if (W && lastFit && !view.user && (Math.abs(W - W0) > 30 || Math.abs(H - H0) > 30)) fitBox(...lastFit);
     else if (!view.init && W) { view.init = true; fitAll(); } else drawMap();
-  });
+  };
+  // pirmo reizi karti zīmē nākamajā uzdevumā, lai rezultāti parādās, to negaidot
+  const ro = new ResizeObserver(() => { if (W || !cv.clientWidth) fit(); else setTimeout(fit); });
   ro.observe(cv);
   const ptrs = new Map();
   let moved = 0, pinch = 0;
@@ -1706,6 +1715,7 @@ function lineChart(box, { series, n, xTick, xTip, marks = [] }) {
   let geo;
   const draw = () => {
     const W = svg.clientWidth, H = svg.clientHeight, small = W < 520;
+    if (!W) return; // sadaļa paslēpta
     const L = 48, R = small ? 16 : 90, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
     const max = niceMax(Math.max(...series.flatMap(s => s.vals)));
     const X = i => L + (n === 1 ? 0 : i * iw / (n - 1)), Y = v => T + ih - v / max * ih;
@@ -1737,6 +1747,7 @@ function scatter(box, pts, slope) {
   const svg = box.querySelector('svg'), tipEl = box.querySelector('.ctip');
   let geo;
   const draw = () => {
+    if (!svg.clientWidth) return; // sadaļa paslēpta
     const W = svg.clientWidth, H = svg.clientHeight, L = 58, R = 30, T = 12, B = 34, iw = W - L - R, ih = H - T - B;
     const [sx, mx] = niceStep(Math.max(...pts.map(p => p.km)), W < 420 ? 3 : 5), [sy, my] = niceStep(Math.max(...pts.map(p => p.eur)), 4);
     const fmt = v => dec(v, Number.isInteger(v) ? 0 : Number.isInteger(v * 10) ? 1 : 2);
@@ -2029,6 +2040,7 @@ function renderStats() {
   const fd = $('#fdist'), dsvg = fd.querySelector('svg'), dt = fd.querySelector('.ctip');
   const dd = s.dist.map(x => ({ l: x.label.startsWith('0') ? '0' : x.label.replace('vairāk par ', '>'), n: x.n }));
   const ddraw = () => {
+    if (!dsvg.clientWidth) return; // sadaļa paslēpta
     const W = dsvg.clientWidth, Hh = dsvg.clientHeight, L = 44, R = 8, T = 22, B = 30, iw = W - L - R, ih = Hh - T - B;
     const mx = niceMax(Math.max(...dd.map(x => x.n))), bw = iw / dd.length, w = Math.min(24 + (W > 500 ? 16 : 0), bw - 6);
     let g = '';
@@ -2081,7 +2093,7 @@ function applyLang() {
 function setLang(l) {
   lang = l; store.set('lang', l); applyLang();
   document.querySelectorAll('.sug').forEach(x => { x.hidden = true; });
-  if (!N) return;
+  if (!$('#loading').hidden) return; // dati vēl tiek sagatavoti; init() pēc tam uzraksta visu izvēlētajā valodā
   relabel(); setPlace('from', sel.from); setPlace('to', sel.to); renderLoc(); dtNote();
   renderFresh();
   statsDone = false; densDraw = null; $('#statsview').innerHTML = ''; $('#placeview').innerHTML = '';
@@ -2280,10 +2292,16 @@ async function init() {
       again.hidden = true; bar.hidden = false; lt.focus();
     }
   }
+  // Sagatavošana pa daļām: starp tām pārlūks var zīmēt un reaģēt (lēnā telefonā viss kopā aizņēma vairākas sekundes)
+  const pause = () => new Promise(r => setTimeout(r)), lang0 = lang, planView = /^#?(planotajs)?$/.test(location.hash);
+  await pause();
   E = makeEngine(N);
   const [y, m, d] = N.start.split('-').map(Number);
   START = new Date(y, m - 1, d);
-  buildPlaces(); readCol(); setupMap();
+  await pause(); buildPlaces();
+  if (planView) for (const f of E.warm(Math.min(N.days - 1, Math.max(1, rigaNow().day)), 500)) { await pause(); f(); }
+  await pause();
+  readCol(); setupMap();
   renderFresh();
   const now = new Date();
   let day = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - START) / 864e5);
@@ -2307,6 +2325,8 @@ async function init() {
   for (const k of ['walk', 'chg', 'hrs']) $('#' + k).addEventListener('change', saveForm);
   document.querySelectorAll('input[name=via]').forEach(r => r.addEventListener('change', () => { saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
   document.querySelectorAll('input[name=tm]').forEach(r => r.addEventListener('change', () => { setTimeLabel(); arrDefault(); depRestore(); saveForm(); if (curView === 'plan') { lastPlan = null; runPlan(); } }));
+  await pause();
+  if (planView && !samePlace(sel.from, sel.to)) { planJs({ ...query(), via: viaMode() }, sel.from, sel.to); await pause(); }
   $('#loading').hidden = true;
   // cenas (lielākais fails pēc saraksta) ielādē tikai, kad lietotājs sāk darboties ar lapu, nevis katrā apmeklējumā uzreiz
   const fareEv = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
@@ -2327,6 +2347,8 @@ async function init() {
     else if (curView === 'plan' && lastPlan) { updNowLegs(); const has = planBuses().length > 0; if (has || hadBus) drawMap(); hadBus = has; }
   }, 5000);
   route(true);
+  if (lang !== lang0) setLang(lang); // valoda pārslēgta, kamēr dati tika sagatavoti
+  await pause();
   autoLocate();
   document.fonts?.ready.then(() => { drawMap(); if (densDraw) densDraw(); });
 }

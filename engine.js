@@ -93,6 +93,20 @@ function makeEngine(N) {
   }
 
   // ---------- savienojumi (connections) vienai dienai: iepriekšējās (negatīvi laiki — vajadzīgi "ierasties līdz"), šīs un nākamās dienas reisi ----------
+  const seq = n => { const a = new Int32Array(n); for (let i = 0; i < n; i++) a[i] = i; return a; };
+  // Stabila kārtošana pēc vesela skaitļa atslēgas (skaitīšanas kārtošana): laiki ir minūtes dažu dienu robežās, tāpēc
+  // tas ir daudz ātrāk nekā sort() ar salīdzināšanas funkciju (~180 000 savienojumu dienā).
+  function sortBy(idx, key, desc) {
+    const n = idx.length;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) { const v = key[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (!n) return idx;
+    const at = new Int32Array(hi - lo + 2), out = new Int32Array(n);
+    for (let i = 0; i < n; i++) at[(desc ? hi - key[i] : key[i] - lo) + 1]++;
+    for (let i = 1; i < at.length; i++) at[i] += at[i - 1];
+    for (let i = 0; i < n; i++) { const v = key[idx[i]]; out[at[desc ? hi - v : v - lo]++] = idx[i]; }
+    return out;
+  }
   const connCache = new Map();
   function conns(day) {
     if (connCache.has(day)) return connCache.get(day);
@@ -120,9 +134,7 @@ function makeEngine(N) {
         }
       }
     }
-    const idx = new Int32Array(n);
-    for (let j = 0; j < n; j++) idx[j] = j;
-    idx.sort((a, b) => dep[a] - dep[b] || arr[a] - arr[b]);
+    const idx = sortBy(sortBy(seq(n), arr), dep); // pēc izbraukšanas, tad ierašanās
     const C = { n, dep: new Int32Array(n), arr: new Int32Array(n), from: new Int32Array(n), to: new Int32Array(n), inst: new Int32Array(n), k: new Int16Array(n) };
     for (let j = 0; j < n; j++) {
       const s = idx[j];
@@ -431,10 +443,7 @@ function makeEngine(N) {
     Bd = new Int32Array(nS), pBc = new Int32Array(nS), pBe = new Int32Array(nS);
   function byArr(C) {
     if (C.byArr) return C.byArr;
-    const idx = new Int32Array(C.n);
-    for (let j = 0; j < C.n; j++) idx[j] = j;
-    idx.sort((a, b) => C.arr[b] - C.arr[a] || C.dep[b] - C.dep[a]);
-    return (C.byArr = idx);
+    return (C.byArr = sortBy(sortBy(seq(C.n), C.dep, true), C.arr, true));
   }
   // Dd[s] — vēlākais laiks, kad var izbraukt/iziet no s, sākot braucienu tur; Aa[s] — vēlākā ierašanās s ar autobusu, lai turpinātu (ar pārsēšanās laiku)
   function scanArr(q) {
@@ -725,6 +734,9 @@ function makeEngine(N) {
     return v === 255 ? null : FR.pal[v];
   }
 
-  return { INF, nS, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, isRail, stationR, dist, plan, reach, reachArr, scan, serviceDays };
+  // pirmās meklēšanas sagatavošana pa daļām (lapa starp tām atlaiž pārlūku); rezultāti paliek kešā
+  const warm = (day, radius) => [() => conns(day), () => byArr(conns(day)), () => foot(radius)];
+
+  return { INF, nS, warm, planArr, setFares, legPrice, hasFares: () => !!FR, lat, lon, placeOf, wk, placeWk, trips, masks, isRail, stationR, dist, plan, reach, reachArr, scan, serviceDays };
 }
 if (typeof module !== 'undefined') module.exports = { makeEngine, unpackNetwork };
