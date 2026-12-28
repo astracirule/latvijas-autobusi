@@ -164,7 +164,8 @@ const tmode = () => document.querySelector('input[name=tm]:checked')?.value === 
 function dtNote() {
   optSum();
   const el = $('#dtnote'), dv = $('#date').value, tv = $('#time').value;
-  if (!el || !dv || !START) return;
+  if (!el || !START) return;
+  if (!dv) { el.textContent = ''; return; }
   const [y, m, d] = dv.split('-').map(Number);
   el.textContent = t('dtNote', new Date(y, m - 1, d), tv || '00:00');
 }
@@ -206,6 +207,17 @@ function status(msg) { const el = $('#status'); el.textContent = ''; setTimeout(
 function autoNotes(ids, chosen) {
   return ids.map((id, i) => { const typed = $('#' + id).value.trim(); return !sel[id] && chosen[i] && typed && norm(typed) !== norm(chosen[i].n) ? t('autoPicked', esc(typed), esc(chosen[i].n)) : null; }).filter(Boolean);
 }
+// nodzēsts vai nepilns datums: ziņojums pie lauka (tas var būt aizvērtajās "Opcijās"), rezultātus notīra
+function noDate(q) {
+  fieldErr('date', null);
+  if (!Number.isNaN(q.day)) return false;
+  $('#date').closest('details')?.setAttribute('open', '');
+  fieldErr('date', t('pickDate')); status(t('pickDate'));
+  $('#out').innerHTML = ''; $('#out').classList.remove('stale'); lastPlan = null; drawMap();
+  return true;
+}
+// tā pati vieta abos laukos, arī autoosta un tās "… un apkārtne"
+const samePlace = (A, B) => A.id === B.id || (A.ext && B.s.includes(A.a)) || (B.ext && A.s.includes(B.a));
 // variantu kārtība: 'time' (pēc laika), 'fast' (ātrākie), 'walk' (mazāk ejot)
 let jSort = 'time';
 function runPlan(more) {
@@ -218,6 +230,12 @@ function runPlan(more) {
     return false;
   }
   setPlace('from', A); setPlace('to', B); fieldErr('from', null); fieldErr('to', null); saveForm();
+  if (noDate(q)) return false;
+  if (samePlace(A, B)) {
+    fieldErr('to', t('samePlace')); status(t('samePlace'));
+    out.innerHTML = ''; out.classList.remove('stale'); lastPlan = null; drawMap();
+    return false;
+  }
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('range', dLabel(1), dLabel(N.days - 1))}</p>`; status(t('range', dLabel(1), dLabel(N.days - 1))); return; }
   // more: 'earlier' — pirms parādītajiem (meklē kā "ierasties līdz"), 'later' — pēc tiem (kā "izbraukt pēc")
   const arr = q.mode === 'arr', cont = more && lastPlan && lastPlan.js.length, back = more === 'earlier';
@@ -324,6 +342,21 @@ function nextRunDay(A, B, q, d0) {
   }
   return null;
 }
+// dienas (no d0, n pēc kārtas), kurās no A uz B tiešām var aizbraukt, ar pirmā brauciena laiku. Reisi caur galamērķi
+// vien neko nesaka: uz Ogri tādi ir katru dienu, no Vērenes ne. "Ierasties līdz" poga meklē līdz 23:55, tāpēc jāpaspēj līdz tam.
+// Viena diena prasa ap 0,1 s, tāpēc starp dienām atlaiž pārlūku; alive() — vai rezultāts vēl vajadzīgs (null, ja ne).
+async function runDays(A, B, q, d0, alive, n = 14) {
+  const now = rigaNow(), res = [];
+  for (const x of E.serviceDays(B.s, d0, n)) {
+    await new Promise(r => setTimeout(r));
+    if (!alive()) return null;
+    if (!x.trips || x.day < now.day) continue;
+    const qd = { ...q, noAlt: true, day: x.day, mode: 'dep', t0: x.day === now.day ? Math.ceil(now.m) : 0 };
+    const j = hubLegs(E.plan({ ...qd, ...ends(A, B) }, 1), A, B, qd)[0];
+    if (j && j.dep < 1440 && (q.mode !== 'arr' || j.arr <= 1435)) res.push({ day: x.day, t: j.dep });
+  }
+  return res;
+}
 const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 function goDay(day, tm) { $('#date').value = isoLocal(dayDate(day)); if (tm != null) $('#time').value = hhmm(tm); dtNote(); lastPlan = null; runPlan(); focusOut(); }
 function renderPlan() { const was = cardsBefore(); paintPlan(); cardsAfter(was); }
@@ -333,7 +366,6 @@ function paintPlan() {
   if (!js.length) {
     const now0 = rigaNow();
     // šodienu nepiedāvā, ja šodien no A uz B vairs nevar aizbraukt
-    const sd = E.serviceDays(B.s, Math.max(0, q.day), 14).filter(x => x.trips && (x.day !== now0.day || (j => j && j.dep < 1440)(E.plan({ ...q, noAlt: true, day: x.day, mode: 'dep', t0: Math.ceil(now0.m), ...ends(A, B) }, 1)[0])));
     const arrM = q.mode === 'arr', msg = (a, b) => arrM ? t('noConnArr', a, b, hm(q.tA), dLabel(q.day), q.day > 0) : t('noConn', a, b, hm(q.t0), dLabel(q.day));
     // "ierasties līdz": piedāvā agrāko iespējamo ierašanos pēc norādītā laika
     const nx = arrM ? E.plan({ ...q, noAlt: true, t0: q.tA, ...ends(A, B) }, 1)[0] : null;
@@ -342,10 +374,15 @@ function paintPlan() {
     status(`${t('noConnTitle')}. ${msg(A.n, B.n)} ${sug}${q.via ? ' ' + t('viaNone') : ''}`);
     out.innerHTML = noteHTML + `<div class="panel callout" role="group" aria-labelledby="nct"><p class="ct" id="nct">${t('noConnTitle')}</p><p class="meta">${msg(esc(A.n), esc(B.n))}</p>${q.via ? `<p>${t('viaNone')}</p>` : ''}
       ${nxOk ? `<p>${sug}</p><button type="button" class="btn sm" id="nxgo">${t('showThis')}</button> ` : ''}${favBtnHTML(true)}</div>
-      ${sd.length ? `<div class="panel" style="margin-top:14px"><h2 class="h3">${t('whenRuns', esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${t('tripsN', x.trips)}</button>`).join('')}</div></div>`
-      : `<p class="msg">${t('noneIn14')}</p>`}`;
+      <div id="rdays" class="panel" style="margin-top:14px"><p class="meta" style="margin:0">${t('daysWait')}</p></div>`;
     if (nxOk) $('#nxgo').onclick = () => { const m = nx.arr % 1440; $('#date').value = isoLocal(dayDate(nxDay)); $('#time').value = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; lastPlan = null; runPlan(); $('#out .jbtn')?.focus(); };
-    out.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { const d = +b.dataset.day; $('#date').value = isoLocal(dayDate(d)); $('#time').value = q.mode === 'arr' ? '23:55' : d === now0.day ? hhmm(Math.ceil(now0.m)) : '00:00'; lastPlan = null; runPlan(); focusOut(); });
+    const box = $('#rdays');
+    runDays(A, B, q, Math.max(0, q.day), () => box.isConnected).then(sd => {
+      if (!sd) return;
+      box.innerHTML = sd.length ? `<h2 class="h3">${t('whenRuns', esc(A.n), esc(B.n))}</h2><p class="meta">${t('whenRunsP')}</p><div class="chips">${sd.map(x => `<button class="btn ghost sm" data-day="${x.day}">${dLabel(x.day)} · ${t('fromTm', hm(x.t))}</button>`).join('')}</div>`
+        : `<p style="margin:0">${t('noneIn14')}</p>`;
+      box.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { const d = +b.dataset.day; $('#date').value = isoLocal(dayDate(d)); $('#time').value = q.mode === 'arr' ? '23:55' : d === now0.day ? hhmm(Math.ceil(now0.m)) : '00:00'; lastPlan = null; runPlan(); focusOut(); });
+    });
     bindFavBtn(); renderFavs(); drawMap(); return;
   }
   const arr = q.mode === 'arr', hdD = dLabel(q.day) + (arr ? ` · ${t('arrBy', hm(q.tA))}` : ''), hdV = t('variants', js.length, esc(A.n), esc(B.n)) + (q.via ? ' ' + t(q.via === 'rail' ? 'viaRailH' : 'viaBusH') : '');
@@ -405,7 +442,7 @@ function paintPlan() {
   out.querySelectorAll('.tralt [data-tm]').forEach(b => b.onclick = () => goDay(q.day, +b.dataset.tm));
   if ($('#tmrw')) $('#tmrw').onclick = () => { const x = nxt || nm; goDay(x.day, q.mode === 'arr' ? null : x.t); };
   // pēc "agrāk"/"vēlāk" fokuss uz jauno variantu, kas ir vistuvāk iepriekšējiem
-  const addMore = dir => { runPlan(dir); const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${dir === 'earlier' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#' + dir)?.focus(); };
+  const addMore = dir => { if (runPlan(dir) === false) { $('#planform [aria-invalid]')?.focus(); return; } const n = lastPlan.added; if (n) out.querySelector(`.jc[data-i="${dir === 'earlier' ? n - 1 : lastPlan.js.length - n}"] .jbtn`)?.focus(); else $('#' + dir)?.focus(); };
   $('#earlier').onclick = () => addMore('earlier'); $('#later').onclick = () => addMore('later');
   out.querySelectorAll('.jsort [data-s]').forEach(b => b.onclick = () => { jSort = b.dataset.s; renderPlan(); out.querySelector(`.jsort [data-s="${jSort}"]`)?.focus(); });
   updNowLegs(); updRoadLegs(); fitJourney();
@@ -631,6 +668,7 @@ function runReach() {
   const A = resolve('from'), q = query(), out = $('#out');
   if (!A) { out.innerHTML = `<p class="msg">${t('pickStart')}</p>`; status(t('pickStart')); return; }
   setPlace('from', A); saveForm();
+  if (noDate(q)) return false;
   if (q.day < 0 || q.day >= N.days) { out.innerHTML = `<p class="msg">${t('dateOut')}</p>`; status(t('dateOut')); return; }
   const notes = autoNotes(['from'], [A]);
   const H = +$('#hrs').value;
@@ -2213,11 +2251,18 @@ async function init() {
   $('#lang').onclick = () => setLang(lang === 'lv' ? 'en' : 'lv');
   setupFeedback();
   $('#skip').onclick = () => { const f = [...document.querySelectorAll('#planform input, #out h2, #out button')].find(e => e.offsetParent); (f || $('#out')).focus(); };
-  try {
-    N = unpackNetwork(await getJSON('data/network.json', t('loadingSched')));
-  } catch (e) {
-    $('#ltext').textContent = t('loadFail', e.message);
-    return;
+  // neizdevās ielādēt: saprotams teksts un poga, kas mēģina vēlreiz bez lapas pārlādes; tehniskais iemesls — konsolē
+  for (const lt = $('#ltext'), bar = $('#lprog'), again = $('#lretry'); !N;) {
+    try {
+      N = unpackNetwork(await getJSON('data/network.json', t('loadingSched')));
+    } catch (e) {
+      console.error('network.json:', e);
+      lt.dataset.t = 'pvErr'; lt.textContent = t('pvErr'); status(t('pvErr'));
+      bar.hidden = true; again.hidden = false;
+      await new Promise(r => { again.onclick = r; });
+      lt.dataset.t = 'loading'; lt.textContent = t('loading'); $('#lbar').style.width = '0';
+      again.hidden = true; bar.hidden = false; lt.focus();
+    }
   }
   E = makeEngine(N);
   const [y, m, d] = N.start.split('-').map(Number);
@@ -2236,9 +2281,10 @@ async function init() {
   if (!sel.to) setPlace('to', places.find(p => p.n === 'Mazsalaca') || places[1]);
   setupAC('from'); setupAC('to');
   ['date', 'time'].forEach(id => { $('#' + id).addEventListener('change', markStale); $('#' + id).addEventListener('input', dtNote); $('#' + id).addEventListener('change', dtNote); });
+  $('#date').addEventListener('input', () => fieldErr('date', null));
   arrDefault(); dtNote();
   $('#planform').addEventListener('change', optSum); $('#planform').addEventListener('input', optSum);
-  $('#planform').addEventListener('submit', e => { e.preventDefault(); document.querySelectorAll('.sug').forEach(l => { l.hidden = true; }); ['from', 'to'].forEach(id => $('#' + id).setAttribute('aria-expanded', 'false')); if (curView === 'live') { liveFrom(); return; } lastPlan = null; if ((curView === 'reach' ? runReach() : runPlan()) !== false && !reveal()) revealWide(); });
+  $('#planform').addEventListener('submit', e => { e.preventDefault(); document.querySelectorAll('.sug').forEach(l => { l.hidden = true; }); ['from', 'to'].forEach(id => $('#' + id).setAttribute('aria-expanded', 'false')); if (curView === 'live') { liveFrom(); return; } lastPlan = null; if ((curView === 'reach' ? runReach() : runPlan()) === false) $('#planform [aria-invalid]')?.focus(); else if (!reveal()) revealWide(); });
   $('#from').addEventListener('input', () => { fromTouched = true; locState = null; renderLoc(); });
   $('#locate').onclick = () => { fromTouched = false; locate(false); };
   $('#swap').onclick = () => { fromTouched = true; locState = null; renderLoc(); const a = sel.from, b = sel.to; setPlace('from', b); setPlace('to', a); lastPlan = null; runPlan(); };
