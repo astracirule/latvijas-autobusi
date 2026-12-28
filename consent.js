@@ -17,6 +17,9 @@
     analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
     functionality_storage: 'granted', security_storage: 'granted'
   });
+  // brauciena saitē (#planotajs?no=…&uz=…) ir meklētās vietas: analītikai nodod tikai sadaļu, bez tām
+  const page = () => gtag('set', { page_location: location.href.replace(/(#[^?]*)\?.*$/, '$1') });
+  page(); addEventListener('hashchange', page); addEventListener('popstate', page);
   gtag('js', new Date());
 
   const $ = s => document.getElementById(s);

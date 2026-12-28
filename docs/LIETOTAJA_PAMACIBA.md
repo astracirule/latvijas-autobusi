@@ -14,7 +14,8 @@ un tai ir gaišā un tumšā krāsu shēma (pēc ierīces iestatījuma).
 5. Spied **Meklēt braucienu**. Lapa parāda līdz 5 variantiem: laiku, pārsēšanās, kājām ejamos posmus un biļetes cenu.
    Ar **Rādīt agrākus variantus** un **Rādīt vēlākus variantus** var redzēt citus reisus.
 
-Ja tajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām tāds ir. Virzienu var saglabāt ar
+Ja tajā dienā savienojuma nav, lapa parāda, kurās no tuvākajām 14 dienām tāds ir. Atvērtajā variantā ar **Kopīgot** braucienu var nosūtīt citam: saite
+atver to pašu meklējumu un variantu. Virzienu var saglabāt ar
 **Pievienot iecienītajiem**. Iecienītie glabājas Tavā pārlūkā un redzami formas augšā.
 
 Citas sadaļas: **Šobrīd** rāda, kur pēc saraksta tagad ir autobusi un vilcieni (tas nav GPS). **Kur var aizbraukt**
