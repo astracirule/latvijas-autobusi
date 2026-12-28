@@ -64,7 +64,7 @@ h1{font-size:clamp(20px,1.9vw,24px);display:flex;align-items:center;gap:12px}
 nav{display:flex;gap:4px;flex-wrap:wrap;max-width:1400px;margin:14px auto 0;padding-bottom:10px}
 nav a{padding:10px 16px;text-decoration:none;border-radius:10px;font-weight:600;color:var(--mut)}
 nav a:hover{color:var(--ink)}
-nav a[aria-current=page]{background:var(--panel);color:var(--ink)}
+nav a[aria-current=page]{color:var(--ink)}
 .ns{display:none}@media(max-width:600px){.nl{display:none}.ns{display:inline}}
 main{max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 @media(max-width:600px){header{padding:8px 16px 0}.hrow{align-items:center}#lang{align-self:center}h1{font-size:19px;gap:10px}.sign{width:32px;height:32px}[data-t=tagline],#feedinfo{display:none}nav{margin-top:10px;flex-wrap:nowrap;overflow-x:auto}nav{gap:2px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{flex:1 1 auto;text-align:center;padding:10px 6px;white-space:nowrap;font-size:14px}.split{padding-top:14px}}
@@ -229,7 +229,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tdia{display:inline-block;width:8px;height:8px;transform:rotate(45deg);vertical-align:0;margin:0 7px 0 2px}
 .leg .info.roadw,.bdet .roadw,.rbadge{color:light-dark(#8a4b00,#ffcf70);font-weight:600}.roadn{border-left:3px solid light-dark(#0b8fc7,#6fd3ff);padding-left:8px}
 .bdet{padding:0 14px 12px;font-size:15px;color:var(--mut)}.bdet p{margin:0 0 4px}.bdet b{color:var(--ink);font-variant-numeric:tabular-nums}.bdet .tomap{margin-top:6px}
-@media(prefers-reduced-motion:no-preference){.jc{transition:box-shadow .15s}}
 
 /* --- UX vērtējuma 1. kārtas labojumi --- */
 :root{--fline:light-dark(#7c8699,#6e747d)}
@@ -297,6 +296,23 @@ main:focus,#map:focus{outline:none}
 .jax{position:relative;display:block;height:6px;border-radius:3px;background:var(--line);margin:10px 0 8px}
 .jax i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--ink)}.jax i.w{background:var(--mut);opacity:.5}
 @media(max-width:480px){.jsort b{font-size:15px}.jsort button{padding:8px 10px}}
+
+/* Kustība (28.12.2026): rāda, kas mainījies, un nekad neliek gaidīt. Laiki 120–260 ms; JS daļa ir app.js "kustība" */
+.jdet{display:grid;grid-template-rows:0fr;visibility:hidden}.jdet>div{overflow:hidden;min-height:0}
+.jc[aria-current=true] .jdet{grid-template-rows:1fr;visibility:visible}
+.jdet .legs{display:block;margin-top:0;padding-bottom:4px}
+@media(max-width:900px){.jc:not([aria-current=true]) .jdet .tomap{display:inline-flex}}
+nav{position:relative}nav a{position:relative;z-index:1}
+.navpill{position:absolute;left:0;top:0;border-radius:10px;background:var(--panel);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+:root{--ease:cubic-bezier(.2,.7,.3,1)}
+.jc{transition:box-shadow .18s,border-color .18s}.chev{transition:transform .24s var(--ease)}
+.jdet{transition:grid-template-rows .24s var(--ease),visibility .24s}
+.jdet>div{opacity:0;transition:opacity .18s linear}.jc[aria-current=true] .jdet>div{opacity:1}
+.navpill.go{transition:transform .24s var(--ease),width .24s var(--ease)}nav a{transition:color .16s}
+:is(.btn,.elbtn,.favbtn,.langbtn,.jsort button,.mtools button){transition:transform .12s var(--ease),background-color .16s,color .16s,border-color .16s}
+:is(.btn,.elbtn,.favbtn,.langbtn,.jsort button,.mtools button):active{transform:scale(.96)}
+:is(.seg,.smode) label{transition:background-color .16s,color .16s}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -317,6 +333,7 @@ main:focus,#map:focus{outline:none}
     <a href="#sasniedzams" data-v="reach"><span class="nl" data-t="navReach">Kur var aizbraukt</span><span class="ns" data-t="navReachS">Kur aizbraukt</span></a>
     <a href="#statistika" data-v="stats"><span class="nl" data-t="navStats">Statistika</span><span class="ns" data-t="navStatsS">Statistika</span></a>
     <a href="#vietas" data-v="places"><span class="nl" data-t="navPlaces">Vietas</span><span class="ns" data-t="navPlacesS">Vietas</span></a>
+    <span class="navpill" id="navpill" aria-hidden="true"></span>
   </nav>
 </header>
 <main id="main" tabindex="-1">

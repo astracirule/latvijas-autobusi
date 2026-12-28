@@ -326,7 +326,8 @@ function nextRunDay(A, B, q, d0) {
 }
 const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 function goDay(day, tm) { $('#date').value = isoLocal(dayDate(day)); if (tm != null) $('#time').value = hhmm(tm); dtNote(); lastPlan = null; runPlan(); focusOut(); }
-function renderPlan() {
+function renderPlan() { const was = cardsBefore(); paintPlan(); cardsAfter(was); }
+function paintPlan() {
   const { A, B, q, js } = lastPlan, out = $('#out');
   const noteHTML = (lastPlan.notes || []).map(n => `<p class="msg">${n}</p>`).join('');
   if (!js.length) {
@@ -383,15 +384,16 @@ function renderPlan() {
     return sep + `<article class="jc${tr ? ' has-tr' : ''}" data-i="${i}" aria-current="${i === selJ}">
       <button type="button" class="jbtn" aria-expanded="${i === selJ}" aria-controls="legs-${i}"><span class="jt"><span class="big">${hm(j.dep)} → ${hm(j.arr)}</span><span class="meta">${dur(j.arr - j.dep)} · ${t('transfers', j.transfers)}${j.fewer != null ? ` · <b class="fewer">${t('fewerChg', j.fewer, arr)}</b>` : ''}${Math.floor(j.arr / 1440) > Math.floor(j.dep / 1440) ? ` · <b class="dayn">${t('arrNext')}</b>` : ''}${nights[i] ? ` · <b class="dayn">${t('nightChip', esc(nights[i]))}</b>` : ''}<span class="when" data-at="${q.day * 1440 + j.dep}" hidden></span></span><span class="fare"><span>${priceText(pr)}</span>${cheap ? `<span class="cheap">${t('cheapest')}</span>` : ''}${tr ? `<span class="trtag">${TR_ICON}${t('byTrain')}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></span>
       ${axis(j)}<span class="chips">${chips}<span class="chip warn" data-roadj="${i}" hidden></span></span></button>
-      <ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null)).join('')}
+      <div class="jdet"><div><ol class="legs" id="legs-${i}">${j.legs.map((L, k) => legHTML(L, j.legs.slice(0, k).filter(x => x.type === 'ride').pop(), k ? '' : hubNote(A, L.from), j.legs[k - 1]?.type === 'walk' ? j.legs[k - 1] : null)).join('')}
         <li class="leg"><span class="tm">${hm(j.arr)}</span><span class="rail end"><i style="background:var(--acc);border-color:var(--acc)"></i></span><div class="bd"><div class="st">${stName(j.legs[j.legs.length - 1].to)}</div><div class="info">${t('destination')}</div>${hubNote(B, j.legs[j.legs.length - 1].to)}</div></li></ol>
-      <button type="button" class="btn ghost sm tomap">${t('showMap')}</button>
+      <button type="button" class="btn ghost sm tomap">${t('showMap')}</button></div></div>
     </article>`;
   }).join(''); })() + `</div>${(xs => xs.length ? `<div class="msg gonebox tralt"><p>${TR_ICON} ${t('trainAlt', xs.length)}</p>${xs.map(x => `<button type="button" class="btn ghost sm" data-tm="${arr ? x.arr + x.wb : x.dep - x.wa}">${hm(x.dep)} ${esc(N.stops.name[x.from])} → ${hm(x.arr)} ${esc(N.stops.name[x.to])}</button>`).join('')}</div>` : '')(trainAlts(A, B, q, js))}${arr ? eB : lB}<p class="meta">${t('priceNote')}</p>`;
   out.querySelectorAll('.jc').forEach(c => {
     const b = c.querySelector('.jbtn');
     b.addEventListener('click', () => {
       const i = +c.dataset.i;
+      holdTop(b);
       selJ = selJ === i ? -1 : i;
       out.querySelectorAll('.jc').forEach(x => { const on = +x.dataset.i === selJ; x.setAttribute('aria-current', String(on)); x.querySelector('.jbtn').setAttribute('aria-expanded', String(on)); });
       fitJourney();
@@ -408,6 +410,81 @@ function renderPlan() {
   out.querySelectorAll('.jsort [data-s]').forEach(b => b.onclick = () => { jSort = b.dataset.s; renderPlan(); out.querySelector(`.jsort [data-s="${jSort}"]`)?.focus(); });
   updNowLegs(); updRoadLegs(); fitJourney();
 }
+
+// ---------- kustība: kartītes, maršruta līnija, cilnes (CSS daļa ir index.html beigās) ----------
+// Ja ierīcē izslēgta kustība, viss uzreiz ir galastāvoklī.
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), EASE = 'cubic-bezier(.2,.7,.3,1)';
+const jKey = j => rideKey(j) + '|' + j.dep;
+const cardKey = c => jKey(lastPlan.js[+c.dataset.i]);
+const cardMem = { plan: null, keys: new Set(), sort: 'time', t0: 0, fresh: [] };
+// pirms pārzīmēšanas: ja mainās tikai kārtība, atceras kartīšu vietas un pogu krāsas
+function cardsBefore() {
+  if (calm.matches || lastPlan !== cardMem.plan || jSort === cardMem.sort) return null;
+  const out = $('#out'), css = b => { const s = getComputedStyle(b); return { backgroundColor: s.backgroundColor, color: s.color }; };
+  return { css, tops: new Map([...out.querySelectorAll('.jc')].map(c => [cardKey(c), c.getBoundingClientRect().top])),
+    btns: new Map([...out.querySelectorAll('.jsort button')].map(b => [b.dataset.s, css(b)])) };
+}
+function cardsAfter(was) {
+  const m = cardMem, out = $('#out'), cards = [...out.querySelectorAll('.jc')], now = performance.now(), prev = lastPlan === m.plan ? m.keys : new Set();
+  m.plan = lastPlan; m.sort = jSort; m.keys = new Set(cards.map(cardKey));
+  if (calm.matches) return;
+  if (was) { // tās pašas kartītes pārslīd uz jauno vietu
+    for (const c of cards) { const d = was.tops.get(cardKey(c)) - c.getBoundingClientRect().top; if (d) c.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: EASE }); }
+    for (const b of out.querySelectorAll('.jsort button')) { const f = was.btns.get(b.dataset.s), to = was.css(b); if (f && f.backgroundColor !== to.backgroundColor) b.animate([f, to], { duration: 160 }); }
+    return;
+  }
+  const add = cards.map(cardKey).filter(k => !prev.has(k));
+  if (add.length) { m.t0 = now; m.fresh = add; }
+  // jaunās kartītes parādās cita pēc citas; ja pa vidu ielādējas cenas un saraksts pārzīmējas, turpina no tās pašas vietas
+  for (const c of cards) {
+    const n = m.fresh.indexOf(cardKey(c)), delay = Math.min(n, 5) * 45, el = now - m.t0;
+    if (n < 0 || el >= delay + 240) continue;
+    c.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay, easing: EASE, fill: 'backwards' }).currentTime = el;
+  }
+}
+// atverot kartīti, virs tās aizveras iepriekšējā: uzklikšķinātā paliek zem peles vai pirksta, nevis aizlec uz augšu
+let holdId = 0;
+function holdTop(b) {
+  const y = b.getBoundingClientRect().top, end = performance.now() + (calm.matches ? 0 : 300), id = ++holdId;
+  requestAnimationFrame(function hold() {
+    if (id !== holdId || !b.isConnected) return;
+    const d = b.getBoundingClientRect().top - y;
+    if (Math.abs(d) >= 1) scrollBy({ top: d, behavior: 'instant' });
+    if (performance.now() < end) requestAnimationFrame(hold);
+  });
+}
+for (const ev of ['wheel', 'touchmove', 'keydown']) addEventListener(ev, () => holdId++, { passive: true });
+// maršruta līnija izbrauc no sākuma līdz galam; telefonā tikai tad, kad karte ir ekrānā
+const line = { key: null, p: 1, t0: 0, wait: false, raf: 0, seen: 0, shot: null, tick: false };
+function lineRun() { line.wait = false; line.t0 = performance.now(); cancelAnimationFrame(line.raf); line.raf = requestAnimationFrame(lineTick); }
+function lineTick(now) {
+  const x = Math.min(1, Math.max(0, (now - line.t0) / 700));
+  line.p = x < .5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2;
+  line.tick = true; drawMap(); line.tick = false;
+  if (x < 1) line.raf = requestAnimationFrame(lineTick); else line.shot = null;
+}
+function lineStart() {
+  const j = curView === 'plan' && lastPlan?.js[selJ], key = j ? jKey(j) : null;
+  if (key === line.key) return;
+  cancelAnimationFrame(line.raf); line.key = key; line.wait = false;
+  line.p = key && !calm.matches ? 0 : 1;
+  if (line.p === 0) { if (line.seen >= .3) lineRun(); else line.wait = true; }
+  drawMap();
+}
+// karte un pieturu punkti zem līnijas: animācijas kadros ņem saglabātu attēlu (~1 ms kadrā, nevis ~7 ms)
+function lineKeep(based, stn) {
+  if (!line.wait && line.p >= 1) { line.shot = null; return; }
+  const c = line.shot?.c || document.createElement('canvas'); c.width = ctx.canvas.width; c.height = ctx.canvas.height;
+  c.getContext('2d').drawImage(ctx.canvas, 0, 0); line.shot = { c, based, stn };
+}
+new IntersectionObserver(es => { line.seen = es[es.length - 1].intersectionRatio; if (line.wait && line.seen >= .3) lineRun(); }, { threshold: [0, .3, .6] }).observe($('#mapwrap'));
+// cilnes fons pārslīd uz izvēlēto sadaļu; platuma, fonta vai valodas maiņā pārvietojas bez kustības
+function pillTo(go) {
+  const a = $('nav a[aria-current=page]'), p = $('#navpill'); if (!a) return;
+  p.classList.toggle('go', go);
+  p.style.cssText = `width:${a.offsetWidth}px;height:${a.offsetHeight}px;transform:translate(${a.offsetLeft}px,${a.offsetTop}px)`;
+}
+{ const ro = new ResizeObserver(() => { if (!$('#navpill').getAnimations().length) pillTo(false); }); document.querySelectorAll('nav, nav a').forEach(x => ro.observe(x)); }
 
 const longDate = d => t('longDate', d);
 // ---------- datu svaigums: "atjaunoti pirms 2 h", ceļa dati "pirms 7 min" ----------
@@ -1097,7 +1174,7 @@ function journeyStops(j) {
   }
   return r;
 }
-function fitJourney() { const j = lastPlan?.js[selJ]; if (j) fitStops(journeyStops(j)); else drawMap(); }
+function fitJourney() { const j = lastPlan?.js[selJ]; if (j) fitStops(journeyStops(j)); else drawMap(); lineStart(); }
 function label(text, x, y, opt = {}) {
   ctx.font = `${opt.w || 600} ${opt.size || 13}px Inter, system-ui, sans-serif`;
   ctx.lineWidth = 4; ctx.strokeStyle = col.bg; ctx.lineJoin = 'round'; ctx.fillStyle = opt.color || col.ink;
@@ -1163,7 +1240,7 @@ function drawMap() {
   if (!SX || !W) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   busClu = []; cluKeys = new Set();
-  const based = drawBase();
+  const shot = line.tick ? line.shot : null, based = shot ? shot.based : drawBase();
   const r = Math.max(1, Math.min(3, view.sc * 0.5));
   const reachMode = curView === 'reach' && reachRes;
   const legend = $('#mleg');
@@ -1182,6 +1259,7 @@ function drawMap() {
     legend.innerHTML = `${t('legendReach')}<div class="rsteps">${bk.map((b, i) => `<span><i style="background:${cs[i]}"></i><small>${b / 60}\u00a0h</small></span>`).join('')}</div>`;
   } else {
     legend.hidden = true;
+    if (shot) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(shot.c, 0, 0); ctx.restore(); stnVis = shot.stn; } else {
     ctx.fillStyle = col.dot;
     for (let i = 0; i < E.nS; i++) ctx.fillRect(px(SX[i]) - r / 2, py(SY[i]) - r / 2, r, r);
     // dzelzceļa stacijas — lielāki violeti punkti ar maliņu, lai atšķiras no pieturām
@@ -1191,6 +1269,7 @@ function drawMap() {
       if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue;
       ctx.beginPath(); ctx.arc(x, y, r + 1, 0, 7); ctx.fill(); ctx.stroke(); stnVis = true;
     }
+    lineKeep(based, stnVis); }
   }
   const hasRoad = drawRoad();
   let nTraf = 0;
@@ -1203,18 +1282,24 @@ function drawMap() {
     const js = journeyStops(j);
     js.forEach((s, i) => { obst.push([px(SX[s]), py(SY[s]), 6]); if (i) obst.push([(px(SX[s]) + px(SX[js[i - 1]])) / 2, (py(SY[s]) + py(SY[js[i - 1]])) / 2, 4]); });
     ctx.lineCap = ctx.lineJoin = 'round';
-    for (const L of j.legs) {
-      ctx.beginPath();
-      if (L.type === 'walk') {
-        ctx.setLineDash([4, 5]); ctx.strokeStyle = col.walk; ctx.lineWidth = 2.5;
-        ctx.moveTo(px(SX[L.from]), py(SY[L.from])); ctx.lineTo(px(SX[L.to]), py(SY[L.to]));
-      } else {
-        ctx.setLineDash([]); ctx.strokeStyle = isTrain(L) ? col.train : col.route; ctx.lineWidth = 4;
-        const T = E.trips[L.trip];
-        for (let k = L.k1; k <= L.k2; k++) { const s = T.s[k]; k === L.k1 ? ctx.moveTo(px(SX[s]), py(SY[s])) : ctx.lineTo(px(SX[s]), py(SY[s])); }
+    // kamēr līnija izbrauc, zem tās bāli redzams viss maršruts, tāpēc nekas nav jāgaida
+    const legPts = j.legs.map(L => (L.type === 'walk' ? [L.from, L.to] : [...E.trips[L.trip].s.slice(L.k1, L.k2 + 1)]).map(s => [px(SX[s]), py(SY[s])]));
+    const seg = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const strokeLegs = left => j.legs.forEach((L, i) => {
+      if (left <= 0) return;
+      const P = legPts[i], w = L.type === 'walk';
+      ctx.setLineDash(w ? [4, 5] : []); ctx.strokeStyle = w ? col.walk : isTrain(L) ? col.train : col.route; ctx.lineWidth = w ? 2.5 : 4;
+      ctx.beginPath(); ctx.moveTo(...P[0]);
+      for (let k = 1; k < P.length && left > 0; k++) {
+        const [ax, ay] = P[k - 1], [bx, by] = P[k], d = seg(P[k - 1], P[k]), f = d > left ? left / d : 1;
+        ctx.lineTo(ax + (bx - ax) * f, ay + (by - ay) * f); left -= d;
       }
       ctx.stroke();
-    }
+    });
+    if (line.p < 1) {
+      const total = legPts.reduce((n, P) => n + P.reduce((m, p, i) => i ? m + seg(P[i - 1], p) : 0, 0), 0);
+      ctx.globalAlpha = .28; strokeLegs(Infinity); ctx.globalAlpha = 1; strokeLegs(total * line.p);
+    } else strokeLegs(Infinity);
     ctx.setLineDash([]);
     drawRoad(true); // ziņotie ceļa posmi redzami arī virs maršruta līnijas
     const rides = j.legs.filter(L => L.type === 'ride');
@@ -1525,10 +1610,13 @@ function setupMap() {
 
 // ---------- skati ----------
 function show(v) {
+  const turned = v !== curView;
   curView = v;
   document.querySelectorAll('nav a').forEach(a => a.dataset.v === (v === 'place' ? 'places' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const pg = v === 'places' || v === 'place';
   $('#appview').hidden = v === 'stats' || pg; $('#statsview').hidden = v !== 'stats'; $('#placeview').hidden = !pg;
+  pillTo(turned);
+  if (turned && !calm.matches) $(v === 'stats' ? '#statsview' : pg ? '#placeview' : '#appview>section').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
   const lv = v === 'live';
   $('#torow').hidden = $('#swap').hidden = v === 'reach' || lv; $('#reachrow').hidden = v !== 'reach'; $('#tmode').hidden = $('#tvia').hidden = v === 'reach' || lv;
   $('#dtrow').hidden = $('#xfer').hidden = $('#go').hidden = $('#dtnote').hidden = $('#opts').hidden = lv; optSum();
