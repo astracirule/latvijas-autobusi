@@ -1,5 +1,5 @@
 /* Statistikas aprēķini (backlog 10.1 apkalpojuma līmenis, 10.2 novada centrs līdz 9:00 un atpakaļ),
-   kopīgi lapai (app.js) un datubāzes datiem (db_data.js), lai lapa un MCP serveris rādītu vienus un tos pašus skaitļus.
+   atsevišķi no lapas koda (app.js), lai tos var pārbaudīt arī ar Node (tests/dati.test.mjs).
    Pārlūkā — parasts skripts pirms app.js; Node — require('./stats_core.js'). */
 
 // apkalpojuma līmeņi pēc atiešanām no vietas tipiskās nedēļas trešdienā (krāsas — app.js SV_LV)

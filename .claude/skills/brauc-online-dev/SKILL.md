@@ -1,6 +1,6 @@
 ---
 name: brauc-online-dev
-description: Izstrādes principi brauc.online („Pa Latviju ar sabiedrisko transportu”, repozitorijs latvijas-autobusi) - kā strādāt ar lietotāju, datiem, maršrutu dzinēju, Cloudflare Worker un D1, MCP serveri, dizainu, testiem, dokumentāciju, publicēšanu caur pull request un lēmumu žurnālu. Lieto vienmēr, kad kaut ko maini, pārbaudi vai publicē latvijas-autobusi mapē vai brauc.online lapā (jauna funkcija, labojums, dati, statistika, plānotājs, API, MCP, dizains, apraksti, deploy, PR, „iepušo”, „sapludināts”), arī ja lietotājs principus nepiemin. Nelieto citiem projektiem un vienkāršiem datu jautājumiem par vietām, kam pietiek ar brauc.online MCP savienotāju.
+description: Izstrādes principi brauc.online („Pa Latviju ar sabiedrisko transportu”, repozitorijs latvijas-autobusi) - kā strādāt ar lietotāju, datiem, maršrutu dzinēju, Cloudflare Workers, dizainu, testiem, dokumentāciju, publicēšanu caur pull request un lēmumu žurnālu. Lieto vienmēr, kad kaut ko maini, pārbaudi vai publicē latvijas-autobusi mapē vai brauc.online lapā (jauna funkcija, labojums, dati, statistika, plānotājs, dizains, apraksti, deploy, PR, „iepušo”, „sapludināts”), arī ja lietotājs principus nepiemin. Nelieto citiem projektiem.
 ---
 
 # brauc.online izstrādes principi
@@ -38,7 +38,7 @@ Pirms sāc: ja ir lokālais `CLAUDE.md`, izlasi to, un sameklē lēmumu žurnāl
 5. Ja GitHub sapludināto zaru jau izdzēsis, jaunus commit liec jaunā zarā.
 
 Nekad necommito lokālos failus: `decisions.jsonl`, `CLAUDE.md`, `atskaite.html`, `data/road.json`,
-`data/traffic.json`, `data/db_seed.sql`, `data/dev.sqlite` (tie ir `.gitignore`). Pirms `git add` paskaties
+`data/traffic.json` (tie ir `.gitignore`). Pirms `git add` paskaties
 `git status`. Liec tikai konkrētus failus, nevis `git add -A`.
 
 ## 3. Lēmumu žurnāls
@@ -63,36 +63,31 @@ ir tikai lokāls (`.gitignore`), un to pārvalda `decisions` komanda no `workflo
 |---|---|---|
 | data.gov.lv | autobusu GTFS, VARAM 2026 novadu robežas | `build_data.py --download` → `data/*.json` |
 | vivi.lv | vilcienu GTFS (Vivi, Gulbenes–Alūksnes bānītis) | tas pats; Vivi kļūme aptur publicēšanu |
-| transportdata.gov.lv | ceļa stāvoklis, satiksmes skaitītāji | `road.yml` ik ~15 min → zars `road-data` → raw.githubusercontent.com, D1 neiet |
+| transportdata.gov.lv | ceļa stāvoklis, satiksmes skaitītāji | `road.yml` ik ~15 min → zars `road-data` → raw.githubusercontent.com |
 
 - Dati tiek sagatavoti būvēšanas laikā. Lapa strādā ar statiskiem failiem, un pārlūks rēķina pats (CSA dzinējs
-  `engine.js`). Serveris dara tikai to, ko statiski nevar: `/api` (D1) un `/mcp`.
+  `engine.js`). Sava servera koda un datubāzes nav: API, D1, MCP un sadaļa „Vietas” noņemti 29.12.2026. (sk. žurnālu).
 - **Dīvainu vērtību neuzmini, pārbaudi pret realitāti.** Piemēri no kļūdām:
   - 0,00 € komercreisiem nozīmē „cena nav norādīta”, nevis bezmaksas.
-  - Galapunktam bez atiešanām līmenis ir `NULL`, nevis „0 atiešanu”.
+  - Galapunkts bez atiešanām nav vieta ar „0 atiešanu”, to statistikā neskaita.
   - Novadu nosaka pēc tā, kurā daudzstūrī vieta atrodas, nevis pēc tuvākā centra (Vērene ir Ogres novadā).
-- **Viens aprēķins vienā vietā.** `stats_core.js` lieto gan lapa, gan `db_data.js` un API. Skaitļiem lapā, API un
-  MCP jāsakrīt, un tests to pārbauda. Aprēķinu maini tur, nevis dublē.
+- **Viens aprēķins vienā vietā.** Statistiku rēķina `stats_core.js`, un tests pārbauda to pašu kodu. Aprēķinu maini tur, nevis
+  dublē.
 - Saraksta periods beidzas, kad beidzas īsākais avots (autobusi vai vilcieni).
-- Skaitļiem, ko lieto atbildē, dokumentos vai prezentācijā, ņem publicētos datus (`https://brauc.online/data/*.json`,
-  `/api/*`). Lokālie `data/*.json` var būt vairākas dienas veci.
+- Skaitļiem, ko lieto atbildē, dokumentos vai prezentācijā, ņem publicētos datus (`https://brauc.online/data/*.json`).
+  Lokālie `data/*.json` var būt vairākas dienas veci.
 
 ## 5. Uzbūve un kods
 
-- **Statiski vispirms.** Cloudflare Workers pasniedz `_site` tieši. Caur `worker.js` iet tikai `/api/*` un `/mcp`
-  (`run_worker_first`). `workers_dev = false`: otra publiska lapas kopija nav vajadzīga.
+- **Statiski vispirms.** Cloudflare Workers pasniedz `_site` tieši, bez Worker koda. `workers_dev = false`: otra publiska lapas kopija nav vajadzīga.
 - **Bez ietvariem, bundlera un npm atkarībām.** Vienkāršs JS `<script>` failos: `consent.js`, `i18n.js`,
-  `engine.js`, `stats_core.js`, `app.js`. Python būvei, Node testiem un D1 datiem. `wrangler` ir piesaistīts
+  `engine.js`, `stats_core.js`, `app.js`. Python būvei, Node testiem. `wrangler` ir piesaistīts
   versijai caur `npx`. Pirms pievieno bibliotēku vai ārēju pakalpojumu, jautā un pieraksti lēmumu.
 - **Kešošana un CSP veido `build_site.py`.** Failiem satura hešs nosaukumā, kešs uz gadu. `_headers` CSP satur
   `index.html` iekļauto `<script>` sha256, ko aprēķina būvējot. Ārējs skripts, fonts vai domēns prasa CSP izmaiņu
   `build_site.py`, citādi pārlūks to bloķēs.
 - **Teksti divās valodās** (`i18n.js`, latviski un angliski). Jaunu tekstu pievieno abās. Latviešu skaitļa
   saskaņojums ar `lv1`/`sk()`: „1 vieta”, „21 vieta”, „11 vietas”. Skaitļu formāts: `1 320`, `24 %`, `12,5 km`.
-- **API** pārbauda ievadi serverī. Ziņojumos noraida saites un HTML. Limits bez personas datiem: 3 par vietu
-  10 min, 60 stundā, bez IP.
-- **MCP** (`mcp.js`): bezsesiju JSON-RPC, tikai lasīšanas rīki, bez autentifikācijas. Rīku teksti latviski ar
-  pareizām skaitļa formām.
 - Python kodu pārbauda Bandit (`bandit.yml`). Bandit brīdinājumu labo, nevis apklusini.
 
 ## 6. Drošība un privātums
@@ -133,24 +128,22 @@ Pieņemtais virziens (sk. žurnālu, tagi `ui`, `dizains`):
 **Pirms „Vai iepušo?”:**
 
 ```bash
-node db_data.js                 # data/db_seed.sql no data/*.json
-node --test tests/*.test.mjs    # 18 testi; CI bez tiem nepublicē
-node tools/dev.mjs              # http://127.0.0.1:8787 — lapa, /api, /mcp; D1 vietā data/dev.sqlite
+node --test tests/*.test.mjs    # 5 testi; CI bez tiem nepublicē
+python -m http.server 8765     # http://127.0.0.1:8765
 ```
 
-- Izlasi, ko lapa vai rīks reāli atgriež, nevis tikai to, ka testi iziet. Tā tika pamanīts MCP „Atrastas 1 vietas”.
+- Izlasi, ko lapa reāli rāda, nevis tikai to, ka testi iziet. Tā tika pamanīts teksts „Atrastas 1 vietas”.
 - Pirms labot kodu, pārbaudi testa rīku. Windows `curl` sabojā ne-ASCII tekstu („V�rene nav atrasta”), tāpēc
   pieprasījumu ar garumzīmēm sūti no UTF-8 faila (`--data-binary @fails.json`).
-- Ja maini aprēķinu, salīdzini skaitļus lapā, `/api` un MCP.
+- Ja maini aprēķinu, salīdzini skaitļus lapā pirms un pēc.
 
-**Pēc deploy:** lapa atbild 200, mainītais saturs ir redzams, `/mcp` `tools/list` atgriež 4 rīkus.
+**Pēc deploy:** lapa atbild 200, mainītais saturs ir redzams, konsolē nav kļūdu.
 
-**Live lapā** nesūti atsauksmju formu, atsaki sīkdatnes, atsaki atrašanās vietu un neraksti testa ziņojumus
-D1 datubāzē. Tur ir īsti lietotāju ziņojumi.
+**Live lapā** nesūti atsauksmju formu, atsaki sīkdatnes un atsaki atrašanās vietu.
 
 ## 9. Dokumentācija
 
-Kad mainās uzbūve, dati, API, MCP vai drošība, tajā pašā zarā atjauno:
+Kad mainās uzbūve, dati vai drošība, tajā pašā zarā atjauno:
 
 - `README.md`;
 - `docs/TEHNISKAIS_APRAKSTS.md`: Mermaid diagrammu, datu avotu tabulu, palaišanu, drošību. Mermaid pārbaudi GitHub
