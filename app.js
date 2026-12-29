@@ -66,21 +66,27 @@ async function getJSON(url, label) {
 }
 
 // ---------- vietu meklēšana ----------
+// Datos autoostas agrāk bija "Cēsu AO" un "Rīgas SAO", tagad "Cēsu autoosta" (build_data.py full_name()).
+// fullName — veco nosaukumu pārveido jaunajā (saites, iecienītie); aoKey — lai meklējot der arī "cesu ao" un "sao".
+const fullName = n => String(n).replace(/(^|[\s(])(pie \S+) S?AO(?![\p{L}\d])/u, '$1$2 autoostas').replace(/(?<![\p{L}\d])S?AO(?![\p{L}\d])/gu, 'autoosta');
+const isAO = n => /\S autoosta$/.test(n);
+const aoKey = k => k.includes('autoosta') ? k.replace(/^rigas autoosta\b/, 'rigas sao').replace(/ autoosta\b/, ' ao') : null;
+const placeKey = p => { const k = norm(p.n); return k + (aoKey(k) ? ' ' + aoKey(k) : '') + ' ' + norm(p.h || ''); }; // statistikas tabulu filtriem
 function buildPlaces() {
-  places = N.places.map((p, i) => (r => ({ id: i, n: p.n, h: p.h, s: p.s, w: E.placeWk[i], rail: r, k: norm(p.n), kx: r ? norm(p.n + ' stacija station') : null }))(p.s.some(s => E.isRail[s])));
+  places = N.places.map((p, i) => (r => ({ id: i, n: p.n, h: p.h, s: p.s, w: E.placeWk[i], rail: r, k: norm(p.n), ka: aoKey(norm(p.n)), kx: r ? norm(p.n + ' stacija station') : null }))(p.s.some(s => E.isRail[s])));
   // autoostām pievieno "un apkārtne" grupu — visas pieturas 2 km rādiusā (ērti pārsēšanās meklēšanai)
   const extra = [];
-  for (const p of places) if (/\bS?AO$/.test(p.n)) {
+  for (const p of places) if (isAO(p.n)) {
     const a = p.s[0], s = [];
     for (let i = 0; i < E.nS; i++) if (Math.abs(E.lat[a] - E.lat[i]) < .02 && E.dist(a, i) <= 2000) s.push(i); // 0,02° ≈ 2,2 km: tālos izlaiž bez attāluma rēķina
-    if (s.length > p.s.length) extra.push({ id: places.length + extra.length, base: p.n, ext: true, a, s, w: s.reduce((t, i) => t + E.wk[i], 0), k: norm(p.n + ' un apkartne and surroundings') });
+    if (s.length > p.s.length) extra.push({ id: places.length + extra.length, base: p.n, ext: true, a, s, w: s.reduce((t, i) => t + E.wk[i], 0), k: norm(p.n + ' un apkartne and surroundings'), ka: aoKey(norm(p.n + ' un apkartne and surroundings')) });
   }
   places.push(...extra);
-  // pilsētas nosaukums nominatīvā (kā kartē: "Cēsis") atrod tās autoostu/centru, lai nav jāzina "Cēsu AO"
+  // pilsētas nosaukums nominatīvā (kā kartē: "Cēsis") atrod tās autoostu/centru, lai nav jāzina "Cēsu autoosta"
   for (const [cn, la, lo] of CITIES) {
     const cx = (lo - 24.1) * KX, cy = -(la - 56.9) * KY, dkm = p => Math.hypot(SXl(p.s[0]) - cx, SYl(p.s[0]) - cy);
     const near = places.filter(p => Math.abs(SYl(p.s[0]) - cy) < 5 && dkm(p) < 5);
-    const best = near.find(p => p.ext) || near.find(p => /\bS?AO$/.test(p.n)) || near.sort((a, b) => b.w - a.w)[0];
+    const best = near.find(p => p.ext) || near.find(p => isAO(p.n)) || near.sort((a, b) => b.w - a.w)[0];
     if (best) best.ak = norm(cn);
   }
   relabel();
@@ -90,11 +96,12 @@ function relabel() { for (const p of places) if (p.ext) { p.n = p.base + t('surr
 function search(q) {
   q = norm(q.trim());
   if (!q) return [];
-  const r = [];
+  const r = [], gen = q.length > 2 && 'autoosta'.startsWith(q); // tikai vārds "autoosta": lielākās pirmās, nevis pieturas, ko tā sauc
   for (const p of places) {
     // stacijas atrod arī ar vārdu "stacija" ("Sigulda stacija"), bet precīza nosaukuma sakritība paliek pirmā
     const k = p.kx || p.k;
-    let sc = p.k === q || p.ak === q ? 0 : k.startsWith(q) || p.ak?.startsWith(q) ? 1 : k.includes(' ' + q) || k.includes('(' + q) ? 2 : k.includes(q) ? 3 : 9;
+    let sc = p.k === q || p.ak === q || p.ka === q ? 0 : k.startsWith(q) || p.ak?.startsWith(q) || p.ka?.startsWith(q) ? 1 : k.includes(' ' + q) || k.includes('(' + q) || p.ka?.includes(' ' + q) ? 2 : k.includes(q) ? 3 : 9;
+    if (gen && sc < 9) sc = 2;
     if (sc < 9) r.push([sc, -p.w, p]);
   }
   r.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -109,7 +116,7 @@ function setupAC(id) {
     // vienāda nosaukuma vietām (piem., četri „Ērgļi”) pievieno tuvāko pilsētu, lai tās var atšķirt
     const dup = new Set(items.map(p => p.n).filter((n, i, a) => a.indexOf(n) !== i));
     list.innerHTML = none ? `<li class="none" role="option" aria-disabled="true" aria-selected="false">${t('acNone', esc(inp.value.trim()))}</li>`
-      : items.map((p, i) => `<li role="option" id="${id}-o${i}" aria-selected="${i === act}" data-i="${i}"><span>${p.rail ? `<span class="stn">${TR_ICON}</span>` : ''}${esc(p.n)}</span><small>${p.rail ? `<b class="stl">${t('station')}</b><br>` : ''}${dup.has(p.n) ? nearCity(p) + '<br>' : ''}${esc(p.h)}<br>${t('depsWeek', num(p.w))}${t('aoNote') && /\bS?AO\b/.test(p.n) ? '<br>' + t('aoNote') : ''}</small></li>`).join('');
+      : items.map((p, i) => `<li role="option" id="${id}-o${i}" aria-selected="${i === act}" data-i="${i}"><span>${p.rail ? `<span class="stn">${TR_ICON}</span>` : ''}${esc(p.n)}</span><small>${p.rail ? `<b class="stl">${t('station')}</b><br>` : ''}${dup.has(p.n) ? nearCity(p) + '<br>' : ''}${esc(p.h)}<br>${t('depsWeek', num(p.w))}${t('aoNote') && /autoosta/i.test(p.n) ? '<br>' + t('aoNote') : ''}</small></li>`).join('');
     list.hidden = !items.length && !none; inp.setAttribute('aria-expanded', String(!list.hidden));
     if (act >= 0) inp.setAttribute('aria-activedescendant', `${id}-o${act}`);
   };
@@ -200,7 +207,7 @@ function saveForm() {
 }
 // pārdēvētas vietas (build_data.py RAIL_RENAME), lai saglabātie iecienītie maršruti un forma nepazūd
 const RENAMED = { 'Rīga': 'Rīgas pasažieru stacija' };
-function findSaved(v) { if (v && RENAMED[v[0]] && !places.some(p => p.n === v[0])) v = [RENAMED[v[0]], v[1]]; return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
+function findSaved(v) { if (v) v = v.map(x => x && fullName(x)); if (v && RENAMED[v[0]] && !places.some(p => p.n === v[0])) v = [RENAMED[v[0]], v[1]]; return v && (places.find(p => p.n === v[0] && p.h === v[1]) || places.find(p => p.n === v[0]) || places.find(p => p.ext && v[0].startsWith(p.base + ' '))); }
 
 const plain = h => String(h).replace(/<[^>]+>/g, '');
 function status(msg) { const el = $('#status'); el.textContent = ''; setTimeout(() => { el.textContent = plain(msg); }, 60); }
@@ -692,7 +699,7 @@ function applyLink() {
   const u = new URLSearchParams(location.hash.slice(11));
   if (!u.get('no') || !u.get('uz')) return false;
   for (const [k, id] of [['no', 'from'], ['uz', 'to']]) {
-    const n = u.get(k).slice(0, 120), h = u.get(k + 'h'), same = places.filter(p => !p.ext && p.n === n);
+    const n = fullName(u.get(k).slice(0, 120)), h = u.get(k + 'h') && fullName(u.get(k + 'h')), same = places.filter(p => !p.ext && p.n === n);
     setPlace(id, (u.get(k + 'a') && places.find(p => p.ext && p.base === n)) || same.find(p => p.h === h) || same[0] || null);
     if (!sel[id]) $('#' + id).value = n;
   }
@@ -1913,7 +1920,7 @@ function svcCard(mode) {
     svcMap($('#svmap'), rows);
     const body = $('#svbody'), sel = $('#svlv'), q = $('#svq');
     const fill = () => {
-      const qq = norm(q.value.trim()), list = rows.filter(r => r.lv === sel.value && (!qq || norm(places[r.p].n + ' ' + places[r.p].h).includes(qq)))
+      const qq = norm(q.value.trim()), list = rows.filter(r => r.lv === sel.value && (!qq || placeKey(places[r.p]).includes(qq)))
         .sort((a, b) => a.wd - b.wd || places[a.p].n.localeCompare(places[b.p].n, 'lv'));
       const show = list.slice(0, 200);
       const L = [t('place'), t('thWd'), t('thSa'), t('thSu'), t('thSpan'), t('thGap')].map(esc);
@@ -1960,7 +1967,7 @@ function caCard(svc, mode) {
     const map = $('#camap');
     const fill = () => {
       const sel = $('#calv'), qq = norm($('#caq').value.trim());
-      const list = rows.filter(r => r.k === sel.value && (!qq || norm(places[r.p].n + ' ' + places[r.p].h + ' ' + r.c).includes(qq)))
+      const list = rows.filter(r => r.k === sel.value && (!qq || (placeKey(places[r.p]) + ' ' + norm(r.c)).includes(qq)))
         .sort((a, b) => a.c.localeCompare(b.c, 'lv') || places[a.p].n.localeCompare(places[b.p].n, 'lv'));
       const show = list.slice(0, 200), L = [t('place'), t('thCentre'), t('thLeave'), t('thHome')].map(esc);
       $('#cabody').innerHTML = show.map(r => `<tr><td data-l="${L[0]}">${esc(places[r.p].n)}${places[r.p].h ? `<br><small class="meta">${esc(places[r.p].h)}</small>` : ''}</td><td data-l="${L[1]}">${esc(r.c)}</td><td class="n" data-l="${L[2]}">${r.o != null ? hm(r.o) : '–'}</td><td class="n" data-l="${L[3]}">${r.h != null ? hm(r.h) : '–'}</td></tr>`).join('') || `<tr><td colspan="4">${t('svNone')}</td></tr>`;
@@ -2241,7 +2248,7 @@ async function init() {
   $('#time').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const f = store.get('form', null);
   if (f) { setPlace('from', findSaved(f.from)); setPlace('to', findSaved(f.to)); for (const k of ['walk', 'chg', 'hrs']) if (f[k]) $('#' + k).value = f[k]; if (f.tm === 'arr') document.querySelector('input[name=tm][value=arr]').checked = true; if (f.via === 'rail' || f.via === 'bus') document.querySelector(`input[name=via][value=${f.via}]`).checked = true; }
-  if (!sel.from) setPlace('from', places.find(p => p.n === 'Rīgas SAO') || places[0]);
+  if (!sel.from) setPlace('from', places.find(p => p.n === 'Rīgas autoosta') || places[0]);
   if (!sel.to) setPlace('to', places.find(p => p.n === 'Mazsalaca') || places[1]);
   setupAC('from'); setupAC('to');
   ['date', 'time'].forEach(id => { $('#' + id).addEventListener('change', markStale); $('#' + id).addEventListener('input', dtNote); $('#' + id).addEventListener('change', dtNote); });

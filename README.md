@@ -71,7 +71,7 @@ ir izslēgta. Brauciena saites meklējumu (`#planotajs?no=…&uz=…`) analītik
 Lejupielāde nav vajadzīga, jo `data/*.json` ir repozitorijā.
 ```
 python -m http.server 8765   # http://127.0.0.1:8765
-node --test tests/*.test.mjs # 5 datu, maršrutu un statistikas testi (Node 22+)
+node --test tests/*.test.mjs # 6 datu, maršrutu un statistikas testi (Node 22+)
 ```
 Lapu nevar atvērt kā failu, jo tā ielādē `data/*.json` ar `fetch`.
 
@@ -87,6 +87,7 @@ nav `agency_id` (viens pārvadātājs); cenas ir starp stacijām bez `route_id`,
 stacijām; daudzos reisos katra stacija ierakstīta divreiz pēc kārtas — tās apvieno. Stacija saucas tāpat kā autobusu
 pietura „<vieta> stacija” līdz 400 m (piem., Ogre → „Ogres stacija”), lai abas būtu viena vieta; ja tāda paša nosaukuma
 autobusu pietura ir tikai tālāk par 1,5 km, stacijai pievieno „(stacija)”. Saskarnē vilcieniem bez numura rāda „Vilciens”.
+Pieturu un maršrutu nosaukumos saīsinājumus „AO” un „SAO” skripts raksta kā „autoosta” (`full_name`); meklējot, der arī saīsinājumi.
 `network.json` ir kompaktā formātā (`"v": 2`): reisi sakārtoti pēc maršruta, pieturas pārnumurētas secībā, kādā tās
 sastopamas reisos, un pieturu secības un koordinātas glabātas kā starpības (saspiests ~2× mazāks). Pārlūkā to parastajā
 formā atpako `unpackNetwork` ([engine.js](engine.js)).

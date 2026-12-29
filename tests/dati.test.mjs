@@ -26,6 +26,13 @@ test('dati: vietu, reisu un dienu skaits ir ticams, ir gan autobusi, gan vilcien
   assert.ok(w0 >= 0 && w0 + 6 < N.days, `tipiskā nedēļa ${ST.week}`);
 });
 
+test('nosaukumi: saīsinājumu AO un SAO nav ne vietās, ne maršrutos, ne statistikā', () => {
+  const bad = /\bS?AO\b/;
+  assert.deepEqual(N.places.flat().map(p => `${p.n} ${p.h || ''}`).filter(n => bad.test(n)), []);
+  assert.deepEqual(N.routes.map(r => r[1]).filter(n => bad.test(n)), []);
+  assert.ok(!bad.test(JSON.stringify(ST)));
+});
+
 test('novadi: 42 teritorijas, katrai ir centrs, un centrs ir atrodams datos', () => {
   assert.equal(T.length, 42);
   const found = new Set(S.centreReach(sv.day, '').map(c => c.name));
@@ -46,7 +53,7 @@ test('statistika: līmenis atbilst atiešanu skaitam, vērtējumi ir visi četri
 });
 
 test('maršruti: Rīga–Liepāja darbdienā, „Izbraukt pēc” un „Ierasties līdz”', () => {
-  const q = { day: sv.day, origins: place('Rīgas SAO').s, targets: place('Liepājas AO').s };
+  const q = { day: sv.day, origins: place('Rīgas autoosta').s, targets: place('Liepājas autoosta').s };
   const a = E.plan({ ...q, t0: 480 }), b = E.planArr({ ...q, tA: 1080 });
   assert.ok(a.length && b.length);
   for (const j of a) assert.ok(j.dep >= 480 && j.arr > j.dep, `${j.dep}–${j.arr}`);

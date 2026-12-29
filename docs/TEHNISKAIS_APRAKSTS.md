@@ -13,7 +13,7 @@ Claude. Tie noņemti, jo vairs nav vajadzīgi. Kods paliek repozitorija vēstur�
 ```mermaid
 flowchart LR
   subgraph GH[GitHub Actions, katru rītu 05:15 UTC un pēc katra push]
-    DL[build_data.py<br>lejupielādē GTFS] --> T[node --test<br>5 testi]
+    DL[build_data.py<br>lejupielādē GTFS] --> T[node --test<br>6 testi]
     T --> BS[build_site.py<br>_site ar versijām]
     BS --> W[wrangler deploy]
   end
@@ -39,7 +39,7 @@ flowchart LR
 | Lapa | `index.html`, `app.js`, `engine.js`, `stats_core.js`, `i18n.js` | Plānotājs (Connection Scan Algorithm pārlūkā), karte, statistika. Latviski un angliski. |
 | Datu sagatavošana | `build_data.py`, `novadi_data.py`, `road_data.py`, `traffic_data.py` | GTFS → `data/*.json`. Ceļa stāvoklis un satiksme nāk no transportdata.gov.lv ik pēc 15 min. |
 | Publicēšana | `.github/workflows/pages.yml`, `build_site.py`, `wrangler.toml` | GitHub Actions būvē lapu, palaiž testus un publicē to Cloudflare Workers. |
-| Testi | `tests/dati.test.mjs` | 5 testi: datu apjoms, novadi un to centri, statistikas vērtējumi, maršruts Rīga–Liepāja abos laika režīmos. |
+| Testi | `tests/dati.test.mjs` | 6 testi: datu apjoms, nosaukumi bez saīsinājumiem, novadi un to centri, statistikas vērtējumi, maršruts Rīga–Liepāja abos laika režīmos. |
 
 Plānotājs un statistika izmanto statiskus JSON failus, jo maršrutu meklēšanai pārlūkā vajag visu tīklu uzreiz.
 Statistikas aprēķini ir atsevišķā failā `stats_core.js`, lai tos pašus aprēķinus, ko rāda lapa, varētu pārbaudīt testos.
@@ -82,7 +82,7 @@ Ar Cloudflare rīkiem: `python build_site.py`, tad `npx wrangler dev`.
 
 **Internetā** viss notiek GitHub Actions (`pages.yml`) katru rītu un pēc katra sapludinātā pull request:
 1. `build_data.py --download` lejupielādē svaigus autobusu GTFS datus no data.gov.lv un vilcienu GTFS no vivi.lv.
-2. `node --test` palaiž 5 testus. Ja kāds neiziet, publicēšana apstājas.
+2. `node --test` palaiž 6 testus. Ja kāds neiziet, publicēšana apstājas.
 3. `build_site.py` sagatavo `_site` ar satura jaucējvērtību failu nosaukumos (gada kešs).
 4. `wrangler deploy` publicē `_site`.
 

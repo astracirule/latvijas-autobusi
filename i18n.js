@@ -299,7 +299,7 @@ const I18N = {
     dtNote: (x, tm) => `${I18N.en.WD[x.getDay()]} ${x.getDate()} ${I18N.en.MON[x.getMonth()]}, ${tm}`,
     hubDist: (d, b) => `${d} from “${b}”`, trainAlt: n => n > 1 ? 'There are also direct trains on this day:' : 'There is also a direct train on this day:', fewerChg: (d, arr) => d ? `${arr ? 'leaves ' + d + ' min earlier' : d + ' min longer'}, but fewer changes` : 'fewer changes',
     longDate: x => `${x.getDate()}\u00a0${I18N.en.MONL[x.getMonth()]}\u00a0${x.getFullYear()}`,
-    routeTo: n => `Route to “${n}”`, howToA: n => `How to get to “${n}”`, showAll: n => `Show all (${n})`, showFewer: 'Show fewer', aoNote: 'AO = bus station',
+    routeTo: n => `Route to “${n}”`, howToA: n => `How to get to “${n}”`, showAll: n => `Show all (${n})`, showFewer: 'Show fewer', aoNote: 'autoosta = bus station',
     liveEnded: (r, b) => `Trip ${r} has reached “${b}” and is no longer on the road.`, popClose: 'Close',
     gone: 'already left',
     leavesIn: d => `leaves in ${d}`,
