@@ -128,7 +128,7 @@ Pieņemtais virziens (sk. žurnālu, tagi `ui`, `dizains`):
 **Pirms „Vai iepušo?”:**
 
 ```bash
-node --test tests/*.test.mjs    # 5 testi; CI bez tiem nepublicē
+node --test tests/*.test.mjs    # 6 testi; CI bez tiem nepublicē
 python -m http.server 8765     # http://127.0.0.1:8765
 ```
 

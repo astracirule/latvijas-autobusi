@@ -7,14 +7,14 @@ const SV_LIM = [['h', 30], ['m', 10], ['l', 3], ['v', 1], ['n', 0]];
 
 // Novadu centri un valstspilsētas (2022. g. iedalījums); novadi ar centru valstspilsētā (Augšdaugavas, Jelgavas,
 // Rēzeknes, Ventspils) sakrīt ar to. Otrais elements — vietas nosaukums, ap kuras pirmo pieturu 1,5 km ir "centrs".
-const CENTRES = [['Aizkraukle', 'Aizkraukles AO'], ['Alūksne', 'Alūksnes AO'], ['Ādaži', 'Ādažu centrs'], ['Balvi', 'Balvu AO'],
-  ['Bauska', 'Bauskas AO'], ['Cēsis', 'Cēsis'], ['Daugavpils', 'Daugavpils AO'], ['Dobele', 'Dobeles AO'], ['Grobiņa', 'Grobiņas centrs'],
-  ['Gulbene', 'Gulbenes AO'], ['Jelgava', 'Jelgavas AO'], ['Jēkabpils', 'Jēkabpils AO'], ['Jūrmala', 'Majoru stacija'], ['Krāslava', 'Krāslavas AO'],
-  ['Kuldīga', 'Kuldīgas AO'], ['Ķekava', 'Ķekava'], ['Liepāja', 'Liepājas AO'], ['Limbaži', 'Limbažu AO'], ['Līvāni', 'Līvāni'],
-  ['Ludza', 'Ludzas AO'], ['Madona', 'Madonas AO'], ['Mārupe', 'Mārupe'], ['Ogre', 'Ogres AO'], ['Olaine', 'Olaines stacija'],
-  ['Preiļi', 'Preiļu centrs'], ['Rēzekne', 'Rēzeknes AO'], ['Rīga', 'Rīgas SAO'], ['Salaspils', 'Salaspils'], ['Saldus', 'Saldus AO'],
-  ['Saulkrasti', 'Saulkrastu stacija'], ['Sigulda', 'Siguldas AO'], ['Smiltene', 'Smiltenes AO'], ['Talsi', 'Talsu AO'], ['Tukums', 'Tukuma AO'],
-  ['Ulbroka', 'Ulbroka'], ['Valka', 'Valkas AO'], ['Valmiera', 'Valmieras AO'], ['Ventspils', 'Ventspils AO']];
+const CENTRES = [['Aizkraukle', 'Aizkraukles autoosta'], ['Alūksne', 'Alūksnes autoosta'], ['Ādaži', 'Ādažu centrs'], ['Balvi', 'Balvu autoosta'],
+  ['Bauska', 'Bauskas autoosta'], ['Cēsis', 'Cēsis'], ['Daugavpils', 'Daugavpils autoosta'], ['Dobele', 'Dobeles autoosta'], ['Grobiņa', 'Grobiņas centrs'],
+  ['Gulbene', 'Gulbenes autoosta'], ['Jelgava', 'Jelgavas autoosta'], ['Jēkabpils', 'Jēkabpils autoosta'], ['Jūrmala', 'Majoru stacija'], ['Krāslava', 'Krāslavas autoosta'],
+  ['Kuldīga', 'Kuldīgas autoosta'], ['Ķekava', 'Ķekava'], ['Liepāja', 'Liepājas autoosta'], ['Limbaži', 'Limbažu autoosta'], ['Līvāni', 'Līvāni'],
+  ['Ludza', 'Ludzas autoosta'], ['Madona', 'Madonas autoosta'], ['Mārupe', 'Mārupe'], ['Ogre', 'Ogres autoosta'], ['Olaine', 'Olaines stacija'],
+  ['Preiļi', 'Preiļu centrs'], ['Rēzekne', 'Rēzeknes autoosta'], ['Rīga', 'Rīgas autoosta'], ['Salaspils', 'Salaspils'], ['Saldus', 'Saldus autoosta'],
+  ['Saulkrasti', 'Saulkrastu stacija'], ['Sigulda', 'Siguldas autoosta'], ['Smiltene', 'Smiltenes autoosta'], ['Talsi', 'Talsu autoosta'], ['Tukums', 'Tukuma autoosta'],
+  ['Ulbroka', 'Ulbroka'], ['Valka', 'Valkas autoosta'], ['Valmiera', 'Valmieras autoosta'], ['Ventspils', 'Ventspils autoosta']];
 // teritorija (data/novadi.json, VARAM 2026) → tās centrs no CENTRES; valstspilsētas ir pašas savs centrs
 const MUNI_C = { 'Aizkraukles nov.': 'Aizkraukle', 'Alūksnes nov.': 'Alūksne', 'Augšdaugavas nov.': 'Daugavpils', 'Ādažu nov.': 'Ādaži',
   'Balvu nov.': 'Balvi', 'Bauskas nov.': 'Bauska', 'Cēsu nov.': 'Cēsis', 'Dienvidkurzemes nov.': 'Grobiņa', 'Dobeles nov.': 'Dobele',

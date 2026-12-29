@@ -8,7 +8,7 @@ Lietošana:
 
 Rezultāts: data/network.json (maršrutēšanai), data/fares.json (biļešu cenas) un data/stats.json (statistikai).
 """
-import argparse, base64, csv, datetime as dt, io, json, math, os, shutil, statistics, sys, urllib.request, zipfile
+import argparse, base64, csv, datetime as dt, io, json, math, os, re, shutil, statistics, sys, urllib.request, zipfile
 from collections import Counter, defaultdict
 
 DATASET = "autobusu-kustibas-saraksts-starppilsetu-un-vietejas-nozimes-marsrutos"
@@ -20,6 +20,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Vilcienu datu ID iegūst šo prefiksu, lai tie nesakristu ar autobusu datu ID (abās kopās ir, piem., pietura "201")
 RAIL_PREFIX = "v:"
 RAIL_RENAME = {"Rīga": "Rīgas pasažieru stacija"}
+
+
+def full_name(n):
+    """Saīsinājumus SAO un AO pieturu un maršrutu nosaukumos raksta kā „autoosta”. Tas pats ir app.js fullName()."""
+    return re.sub(r"\bS?AO\b", "autoosta", re.sub(r"\b(pie \w+) S?AO\b", r"\1 autoostas", n))
 ID_FIELDS = ("agency_id", "route_id", "service_id", "trip_id", "stop_id", "zone_id", "fare_id",
              "origin_id", "destination_id", "contains_id", "parent_station")
 
@@ -202,7 +207,7 @@ def main():
 
     # ---------- maršruti, pārvadātāji ----------
     agencies = {r["agency_id"]: r["agency_name"].replace("''", '"') for r in rows_all(SRC, "agency")}
-    routes = {r["route_id"]: r for r in rows_all(SRC, "routes")}
+    routes = {r["route_id"]: dict(r, route_long_name=full_name(r["route_long_name"])) for r in rows_all(SRC, "routes")}
 
     # ---------- reisi un pieturu laiki ----------
     st = defaultdict(list)
@@ -233,7 +238,7 @@ def main():
     used = sorted({x[1] for t in trips for x in t["seq"]}, key=lambda s: (stops_raw[s]["stop_name"], s))
     sidx = {s: i for i, s in enumerate(used)}
     coord = [(float(stops_raw[s]["stop_lat"]), float(stops_raw[s]["stop_lon"])) for s in used]
-    sname = [stops_raw[s]["stop_name"].strip() for s in used]
+    sname = [full_name(stops_raw[s]["stop_name"].strip()) for s in used]
 
     # Dzelzceļa stacijas nosaukums, lai meklēšanā tā sakristu ar autobusu pieturām tās pašas vietas:
     # 1) ja līdz 400 m ir autobusu pietura "<tā pati vieta> stacija" (Ogre -> "Ogres stacija"), stacija saucas tāpat
