@@ -45,6 +45,9 @@ uzrakstītas (pareizrakstība nav labota), un MI kļūdas, kas tika pamanītas u
 
 ### Noslēguma darbs (20.12.)
 
+Datubāze, API, vietu skati un MCP serveris no lapas noņemti 29.12. („Noņem MCP serveri un D1 datubāzi…”). Kods ir
+vēsturē (5f88017), ekrānuzņēmumi mapē `docs/ekranuznemumi`.
+
 | Posms | Uzvedne | Rezultāts |
 |---|---|---|
 | Plāns | „Nolasi „Nosleguma_darba_prasibas.docx” un sagatavo veicamo darbu sarakstu, lai aizpildītu šo darbu par latvijas sabiedriskā transporta vietni brauc.online” | Darbu saraksts pa posmiem pret prasībām O1–O7 un V1–V10 |

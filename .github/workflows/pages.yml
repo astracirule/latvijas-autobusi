@@ -30,21 +30,15 @@ jobs:
         run: python build_data.py --download
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"  # node:sqlite testiem
-      - name: Sagatavot datubāzes datus (novadi, vietas; tie paši aprēķini kā lapā)
-        run: node db_data.js
-      - name: API testi (D1 vietā SQLite ar tiem pašiem datiem); ja neiziet, nepublicē
+          node-version: "24"
+      - name: Datu un maršrutu testi; ja neiziet, nepublicē
         run: node --test tests/*.test.mjs
       - name: Sagatavot lapu (faili ar versijām nosaukumos, _headers)
         run: python build_site.py
-      # D1: vispirms jaunās tabulas (migrations/), tad novadi un vietas (UPSERT — ziņojumi paliek), pēc tam lapa un Worker
-      - name: Atjaunot datubāzi un publicēt Cloudflare
+      - name: Publicēt Cloudflare
         uses: cloudflare/wrangler-action@v3
         with:
           wranglerVersion: "4.173.1"  # _headers (kešošana) Workers statiskajiem failiem atbalsta tikai wrangler 4
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}  # vajag tiesības Workers Scripts: Edit un D1: Edit
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}  # vajag tiesības Workers Scripts: Edit
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: |
-            d1 migrations apply brauc --remote
-            d1 execute brauc --remote --file data/db_seed.sql
-            deploy
+          command: deploy
